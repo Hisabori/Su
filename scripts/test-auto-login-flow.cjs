@@ -32,15 +32,15 @@ let debugPage;
   for(const [i,value] of ['demo','fake'].entries()){
    const input=page.locator('input').nth(i);await input.click();await page.waitForTimeout(200);await page.keyboard.press('ControlOrMeta+A');await page.keyboard.type(value,{delay:40});await page.keyboard.press('Tab');await page.waitForTimeout(150);assert.equal(await input.inputValue(),value);
   }
-  await page.getByRole('button',{name:'로그인',exact:true}).click();await page.getByText('안녕하세요!',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'로그인',exact:true}).click();await page.getByText('오늘',{exact:true}).waitFor();
  }
  await page.goto(process.env.PWA_TEST_URL||'http://127.0.0.1:8765/');await ready();
  const checkbox=()=>page.getByRole('checkbox',{name:/자동 로그인/});
  await checkbox().waitFor();assert.equal(await checkbox().getAttribute('aria-checked'),'true');
  await login();assert.equal(logins,1);
- await reload();await page.getByText('안녕하세요!',{exact:true}).waitFor();assert.equal(logins,1);assert.equal(validations,1);
+ await reload();await page.getByText('오늘',{exact:true}).waitFor();assert.equal(logins,1);assert.equal(validations,1);
  offline=true;await reload();await page.getByRole('button',{name:'자동 로그인 다시 시도',exact:true}).waitFor();
- offline=false;await page.getByRole('button',{name:'자동 로그인 다시 시도',exact:true}).click();await page.getByText('안녕하세요!',{exact:true}).waitFor();assert.equal(logins,1);
+ offline=false;await page.getByRole('button',{name:'자동 로그인 다시 시도',exact:true}).click();await page.getByText('오늘',{exact:true}).waitFor();assert.equal(logins,1);
  expired=true;await reload();await page.getByText('저장된 로그인이 만료되었습니다. 다시 로그인해 주세요.',{exact:true}).last().waitFor();
  expired=false;const afterExpired=validations;await reload();await checkbox().waitFor();assert.equal(validations,afterExpired);
  await checkbox().click();await page.waitForTimeout(250);assert.equal(await checkbox().getAttribute('aria-checked'),'false');

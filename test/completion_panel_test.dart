@@ -4,6 +4,26 @@ import 'package:suho_angel/widgets/completion_panel.dart';
 import 'package:suho_angel/theme/app_style.dart';
 
 void main() {
+  testWidgets('iOS unconfirmed schedule never claims a successful result save',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        theme: AppStyle.theme(),
+        home: Scaffold(
+            body: CompletionPanel(
+                name: '확인 중',
+                start: null,
+                end: null,
+                scheduled: true,
+                serverHours: true,
+                onHistory: () {},
+                onCheckout: () {},
+                onDevice: () {}))));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('작업 결과는 저장되어 있습니다.'), findsNothing);
+    expect(find.text('서버에 작업 결과를 저장했습니다.'), findsNothing);
+    expect(find.textContaining('근무기록에서 저장 상태를 확인'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('large text completion keeps both actions reachable',
       (tester) async {
     tester.view.physicalSize = const Size(320, 568);

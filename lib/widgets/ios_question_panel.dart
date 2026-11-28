@@ -1,0 +1,132 @@
+import 'package:flutter/material.dart';
+import '../theme/app_style.dart';
+import '../theme/glass_surface.dart';
+import 'question_panel.dart';
+
+class IosQuestionPanel extends StatelessWidget {
+  const IosQuestionPanel({super.key, required this.question});
+  final QuestionPanel question;
+  @override
+  Widget build(BuildContext context) {
+    final q = question;
+    return SafeArea(
+        child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(children: [
+                            Expanded(
+                                child: Text('근무 진행',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleLarge)),
+                            IconButton(
+                                tooltip: '기기 상태',
+                                onPressed: q.onDevice,
+                                icon: const Icon(Icons.recycling_outlined)),
+                            IconButton(
+                                tooltip: '설정',
+                                onPressed: q.onSettings,
+                                icon: const Icon(Icons.settings_outlined))
+                          ]),
+                          const SizedBox(height: 22),
+                          Text('질문 ${q.current} / ${q.total}',
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  color: AppStyle.mutedOf(context))),
+                          const SizedBox(height: 10),
+                          ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: LinearProgressIndicator(
+                                  value: q.total > 0
+                                      ? (q.current / q.total).clamp(0.0, 1.0)
+                                      : 0,
+                                  minHeight: 5,
+                                  color:
+                                      Theme.of(context).colorScheme.primary)),
+                          const SizedBox(height: 8),
+                          Text('+${q.total - q.current} 남음',
+                              textAlign: TextAlign.end,
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  color: AppStyle.mutedOf(context))),
+                          const SizedBox(height: 22),
+                          GlassSurface(
+                              padding: const EdgeInsets.all(22),
+                              child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    if (q.media != null) ...[
+                                      q.media!,
+                                      const SizedBox(height: 20)
+                                    ],
+                                    Semantics(
+                                        header: true,
+                                        child: Text(q.prompt,
+                                            style: TextStyle(
+                                                fontSize:
+                                                    q.media == null ? 26 : 20,
+                                                height: 1.5,
+                                                fontWeight: FontWeight.w600,
+                                                color:
+                                                    AppStyle.inkOf(context)))),
+                                    const SizedBox(height: 24),
+                                    OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                            disabledForegroundColor:
+                                                AppStyle.mutedOf(context)),
+                                        onPressed: q.speaking || q.media != null
+                                            ? null
+                                            : q.onSpeech,
+                                        icon: Icon(q.media != null
+                                            ? Icons.play_circle_outline
+                                            : q.listening
+                                                ? Icons.mic
+                                                : Icons.mic_none),
+                                        label: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 8),
+                                            child: Text(
+                                                q.media != null
+                                                    ? (q.mediaStatus ??
+                                                        '영상을 시청해 주세요.')
+                                                    : q.speaking
+                                                        ? '질문 읽는중…'
+                                                        : q.listening
+                                                            ? '답변 듣는중…'
+                                                            : q.speechUnavailable
+                                                                ? '음성 인식을 사용할 수 없어요'
+                                                                : '음성 버튼을 눌러주세요.',
+                                                textAlign: TextAlign.center))),
+                                    if (!q.speaking)
+                                      Align(
+                                          alignment: Alignment.centerRight,
+                                          child: TextButton.icon(
+                                              onPressed: q.onReplay,
+                                              icon: const Icon(Icons.replay,
+                                                  size: 20),
+                                              label: const Text('다시 듣기'))),
+                                  ])),
+                          if (q.media == null && !q.speaking) ...[
+                            const SizedBox(height: 24),
+                            FilledButton(
+                                onPressed: q.onYes,
+                                child: const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 6),
+                                    child: Text('예'))),
+                            const SizedBox(height: 12),
+                            OutlinedButton(
+                                onPressed: q.onNo,
+                                child: const Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 6),
+                                    child: Text('아니요'))),
+                          ],
+                        ])))));
+  }
+}

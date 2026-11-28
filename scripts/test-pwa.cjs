@@ -43,9 +43,11 @@ let debugPage;
  const page=await context.newPage();await page.clock.setFixedTime(new Date('2026-11-14T23:59:50Z'));debugPage=page;page.on('pageerror',e=>errors.push(e.message));
  async function ready(){await page.locator('flutter-view').waitFor({timeout:60000});await page.evaluate(()=>document.querySelector('flt-semantics-placeholder')?.click());}
  await page.goto(process.env.PWA_TEST_URL || 'http://127.0.0.1:8765/');await ready();
+ if(process.env.PWA_SCREENSHOT_DIR)await page.screenshot({path:require('node:path').join(process.env.PWA_SCREENSHOT_DIR,'ios-login.png'),fullPage:true});
  await page.getByRole('button',{name:'레거시 모드 켜기',exact:true}).waitFor();
  await page.getByRole('button',{name:'레거시 모드 켜기',exact:true}).click();
  await page.getByRole('button',{name:'레거시 모드 끄기',exact:true}).waitFor();
+ if(process.env.PWA_SCREENSHOT_DIR)await page.screenshot({path:require('node:path').join(process.env.PWA_SCREENSHOT_DIR,'legacy-login.png'),fullPage:true});
  await page.reload();await ready();
  await page.getByRole('button',{name:'레거시 모드 끄기',exact:true}).waitFor();
  await page.getByRole('button',{name:'레거시 모드 끄기',exact:true}).click();
@@ -59,7 +61,7 @@ let debugPage;
  }
  await page.getByRole('button',{name:'로그인',exact:true}).click();
 
- await page.getByText('안녕하세요!',{exact:true}).waitFor();
+ await page.getByText('오늘',{exact:true}).waitFor();
  await page.getByRole('button',{name:'작업 시작',exact:true}).waitFor();
  if(process.env.PWA_SCREENSHOT_DIR) {
   await page.screenshot({path:require('node:path').join(process.env.PWA_SCREENSHOT_DIR,'work-waiting-portrait.png')});

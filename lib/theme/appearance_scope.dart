@@ -29,3 +29,11 @@ class BetaTheme extends ThemeExtension<BetaTheme> {
   @override
   BetaTheme lerp(covariant BetaTheme? other, double t) => this;
 }
+
+class IosTheme extends ThemeExtension<IosTheme> {
+  const IosTheme();
+  @override
+  IosTheme copyWith() => this;
+  @override
+  IosTheme lerp(covariant IosTheme? other, double t) => this;
+}

@@ -1481,9 +1481,10 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                                   AppearanceScope.of(sheet)?.enabled == true
                                       ? '레거시 모드 켜기'
                                       : '레거시 모드 끄기'),
-                              subtitle: Text(AppStyle.isBeta(sheet)
-                                  ? '기존 앱 디자인으로 전환합니다.'
-                                  : '기본 글래스 디자인으로 돌아갑니다.'),
+                              subtitle: Text(
+                                  AppearanceScope.of(sheet)?.enabled == true
+                                      ? '이전 글래스 디자인으로 전환합니다.'
+                                      : '기본 iOS 스타일로 돌아갑니다.'),
                               enabled:
                                   AppearanceScope.of(sheet)?.saving != true,
                               onTap: () async {

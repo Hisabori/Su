@@ -36,10 +36,10 @@ let debugPage;
    await page.locator('input').nth(i).click();await page.waitForTimeout(200);await page.keyboard.type(value,{delay:40});await page.keyboard.press('Tab');await page.waitForTimeout(150);
   }
   await page.getByRole('button',{name:'로그인',exact:true}).click();
-  await page.getByText('안녕하세요!',{exact:true}).waitFor();await page.waitForTimeout(1600);
+  await page.getByText('오늘',{exact:true}).waitFor();await page.waitForTimeout(1600);
   await page.getByRole('button',{name:'기기 상태',exact:true}).click();
   await page.getByText(/^서버 공유 기록/).waitFor();
-  await page.getByRole('checkbox',{name:'7일',exact:true}).click();
+  await page.getByText('7일',{exact:true}).click();
   await page.getByRole('img',{name:/유효한 측정 2회/}).waitFor();
   return {context,page};
  }

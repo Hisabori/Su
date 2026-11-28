@@ -1,4 +1,5 @@
 import '../widgets/app_activity_indicator.dart';
+import 'package:flutter/cupertino.dart' show CupertinoSlidingSegmentedControl;
 import '../services/api_service.dart';
 import '../utils/device_summary.dart';
 import '../widgets/device_summary_card.dart';
@@ -167,19 +168,46 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
                                                         height: 1.6)))))),
                                 const SizedBox(height: 16),
                               ],
-                              Row(children: [
-                                ChoiceChip(
-                                    label: Text('오늘'),
-                                    selected: !week,
-                                    onSelected: (_) =>
-                                        setState(() => week = false)),
-                                SizedBox(width: 10),
-                                ChoiceChip(
-                                    label: Text('7일'),
-                                    selected: week,
-                                    onSelected: (_) =>
-                                        setState(() => week = true))
-                              ]),
+                              if (AppStyle.isIos(context))
+                                ConstrainedBox(
+                                    constraints:
+                                        const BoxConstraints(minHeight: 48),
+                                    child:
+                                        CupertinoSlidingSegmentedControl<bool>(
+                                            groupValue: week,
+                                            thumbColor:
+                                                AppStyle.surfaceOf(context),
+                                            children: const {
+                                              false: Padding(
+                                                  padding: EdgeInsets.symmetric(
+                                                      horizontal: 16,
+                                                      vertical: 8),
+                                                  child: Text('오늘')),
+                                              true: Padding(
+                                                  padding: EdgeInsets.symmetric(
+                                                      horizontal: 16,
+                                                      vertical: 8),
+                                                  child: Text('7일'))
+                                            },
+                                            onValueChanged: (value) {
+                                              if (value != null) {
+                                                setState(() => week = value);
+                                              }
+                                            }))
+                              else
+                                Row(children: [
+                                  ChoiceChip(
+                                      label: Text('오늘'),
+                                      selected: !week,
+                                      onSelected: (_) =>
+                                          setState(() => week = false)),
+                                  SizedBox(width: 10),
+                                  ChoiceChip(
+                                      label: Text('7일'),
+                                      selected: week,
+                                      onSelected: (_) =>
+                                          setState(() => week = true))
+                                ]),
                               SizedBox(height: 18),
                               if (loading)
                                 Center(child: AppActivityIndicator()),

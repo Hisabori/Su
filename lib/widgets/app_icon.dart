@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'app_icon_paths.dart';
+import '../theme/app_style.dart';
 export 'app_icon_paths.dart' show AppIconKind;
 
 /// Locally bundled Lucide vectors, customized with tinted tiles and micro-motion.
@@ -18,6 +19,15 @@ class _AppIconState extends State<AppIcon> {
     final media = MediaQuery.of(context);
     final reduced = media.disableAnimations || media.accessibleNavigation;
     final size = widget.size ?? IconTheme.of(context).size ?? 24;
+    if (AppStyle.isIos(context)) {
+      return ExcludeSemantics(
+          child: SizedBox(
+              width: size,
+              height: size,
+              child: CustomPaint(
+                  painter: _IosIconPainter(
+                      widget.kind, Theme.of(context).colorScheme.primary))));
+    }
     return ExcludeSemantics(
         child: MouseRegion(
       onEnter: (_) => setState(() => hover = true),
@@ -51,6 +61,30 @@ class _AppIconState extends State<AppIcon> {
       ),
     ));
   }
+}
+
+class _IosIconPainter extends CustomPainter {
+  const _IosIconPainter(this.kind, this.color);
+  final AppIconKind kind;
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    canvas.drawPath(
+        appIconPath(kind),
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.65
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_IosIconPainter oldDelegate) =>
+      kind != oldDelegate.kind || color != oldDelegate.color;
 }
 
 class _IconPainter extends CustomPainter {

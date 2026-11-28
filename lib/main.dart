@@ -76,24 +76,15 @@ class _SuhoAngelAppState extends State<SuhoAngelApp> {
       child: MaterialApp(
         title: '수호천사',
         debugShowCheckedModeBanner: false,
-        darkTheme: AppStyle.darkTheme(),
-        themeMode: beta ? mode : ThemeMode.light,
-        theme: beta
-            ? AppStyle.theme()
-            : ThemeData(
-                useMaterial3: true,
-                fontFamily: 'NanumGothic',
-                colorScheme:
-                    ColorScheme.fromSeed(seedColor: const Color(0xFF00C896)),
-                inputDecorationTheme:
-                    const InputDecorationTheme(border: OutlineInputBorder()),
-              ),
+        darkTheme: beta ? AppStyle.darkTheme() : AppStyle.legacyDarkTheme(),
+        themeMode: mode,
+        theme: beta ? AppStyle.theme() : AppStyle.legacyTheme(),
         builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
             value: Theme.of(context).brightness == Brightness.dark
                 ? SystemUiOverlayStyle.light
                 : SystemUiOverlayStyle.dark,
             child: GlassBackdrop(
-                enabled: beta, child: child ?? const SizedBox.shrink())),
+                enabled: true, child: child ?? const SizedBox.shrink())),
         home: const LoginScreen(),
       ));
 }

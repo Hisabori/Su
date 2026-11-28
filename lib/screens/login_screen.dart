@@ -182,20 +182,31 @@ class _LoginScreenState extends State<LoginScreen> {
         color: beta ? AppStyle.inkOf(context) : Color(0xFF636363),
         fontWeight: FontWeight.w600);
     final border = OutlineInputBorder(
-        borderRadius: BorderRadius.circular(beta ? 16 : 10 * scale),
+        borderRadius: BorderRadius.circular(AppStyle.isIos(context)
+            ? 12
+            : beta
+                ? 16
+                : 10 * scale),
         borderSide: beta
             ? BorderSide(color: AppStyle.lineOf(context))
             : BorderSide.none);
     InputDecoration decoration(String hint) => InputDecoration(
           hintText: hint,
           filled: true,
-          fillColor: beta
-              ? Color.alphaBlend(
-                  AppStyle.mintOf(context).withValues(alpha: .045),
-                  AppStyle.surfaceOf(context))
-              : Color(0xFFE9E9EF),
+          fillColor: AppStyle.isIos(context)
+              ? (AppStyle.isDark(context)
+                  ? const Color(0xFF2C2C2E)
+                  : const Color(0xFFF2F2F7))
+              : beta
+                  ? Color.alphaBlend(
+                      AppStyle.mintOf(context).withValues(alpha: .045),
+                      AppStyle.surfaceOf(context))
+                  : Color(0xFFE9E9EF),
           hintStyle: TextStyle(
-              color: Color(0xFFA0A0A0), fontSize: (13 * scale).clamp(11, 16)),
+              color: AppStyle.isIos(context)
+                  ? AppStyle.mutedOf(context)
+                  : Color(0xFFA0A0A0),
+              fontSize: (13 * scale).clamp(11, 16)),
           contentPadding: EdgeInsets.symmetric(
               horizontal: 14 * scale, vertical: 10 * scale),
           border: border,
@@ -214,7 +225,7 @@ class _LoginScreenState extends State<LoginScreen> {
       Text('홈 화면에 설치: Safari 공유 → 홈 화면에 추가 / Chrome 메뉴 → 앱 설치',
           textAlign: TextAlign.center, style: TextStyle(fontSize: 12)),
       SizedBox(height: 8),
-      Text('v1.24.2 · 빌드 38',
+      Text('v1.25.0 · 빌드 44',
           textAlign: TextAlign.center, style: TextStyle(fontSize: 12)),
       SizedBox(height: 8),
       Text('로그인과 결과 저장에는 인터넷 연결이 필요합니다.',
@@ -277,7 +288,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
                 title: Text('자동 로그인'),
-                subtitle: Text('서버에서 확인된 로그인 상태로 다시 접속합니다.'),
+                subtitle: Text(AppStyle.isIos(context)
+                    ? '이 기기에서 로그인을 유지합니다.'
+                    : '서버에서 확인된 로그인 상태로 다시 접속합니다.'),
                 value: autoLogin,
                 onChanged:
                     busy ? null : (value) => setAutoLogin(value == true)),
@@ -305,19 +318,29 @@ class _LoginScreenState extends State<LoginScreen> {
                   key: ValueKey('password-login'),
                   onPressed: busy ? null : login,
                   style: FilledButton.styleFrom(
-                      backgroundColor: beta
-                          ? (AppStyle.isDark(context)
-                              ? Color(0xFF94D5BE)
-                              : AppStyle.teal)
-                          : Color(0xFF104B83),
-                      foregroundColor: beta && AppStyle.isDark(context)
-                          ? Color(0xFF153C2E)
-                          : Colors.white,
+                      backgroundColor: AppStyle.isIos(context)
+                          ? Theme.of(context).colorScheme.primary
+                          : beta
+                              ? (AppStyle.isDark(context)
+                                  ? Color(0xFF94D5BE)
+                                  : AppStyle.teal)
+                              : Color(0xFF104B83),
+                      foregroundColor: AppStyle.isIos(context)
+                          ? Theme.of(context).colorScheme.onPrimary
+                          : !AppStyle.isIos(context) &&
+                                  beta &&
+                                  AppStyle.isDark(context)
+                              ? Color(0xFF153C2E)
+                              : Colors.white,
                       disabledBackgroundColor: Color(0xFF7A9BBC),
                       disabledForegroundColor: Colors.white70,
                       shape: RoundedRectangleBorder(
                           borderRadius:
-                              BorderRadius.circular(beta ? 18 : 10 * scale)),
+                              BorderRadius.circular(AppStyle.isIos(context)
+                                  ? 14
+                                  : beta
+                                      ? 18
+                                      : 10 * scale)),
                       textStyle: TextStyle(
                           fontFamily: 'NanumGothic',
                           fontSize: (17 * scale).clamp(15, 19),
@@ -362,8 +385,12 @@ class _LoginScreenState extends State<LoginScreen> {
                               content: Text('화면 설정을 저장하지 못했습니다. 다시 시도해 주세요.')));
                         }
                       },
-                icon: Icon(beta ? Icons.toggle_off : Icons.toggle_on),
-                label: Text(beta ? '레거시 모드 켜기' : '레거시 모드 끄기')),
+                icon: Icon(AppearanceScope.of(context)?.enabled != false
+                    ? Icons.toggle_off
+                    : Icons.toggle_on),
+                label: Text(AppearanceScope.of(context)?.enabled != false
+                    ? '레거시 모드 켜기'
+                    : '레거시 모드 끄기')),
           ],
         )));
   }
@@ -498,6 +525,54 @@ class _LoginScreenState extends State<LoginScreen> {
         })),
       );
   @override
-  Widget build(BuildContext context) =>
-      AppStyle.isBeta(context) ? betaLayout(context) : classicLayout(context);
+  Widget build(BuildContext context) => AppStyle.isIos(context)
+      ? iosLayout(context)
+      : AppStyle.isBeta(context)
+          ? betaLayout(context)
+          : classicLayout(context);
+
+  Widget iosLayout(BuildContext context) => Scaffold(
+      body: SafeArea(
+          child: Center(
+              child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 480),
+                  child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(20, 32, 20, 24),
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Align(
+                                alignment: Alignment.centerLeft,
+                                child: Container(
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary
+                                            .withValues(alpha: .1),
+                                        borderRadius:
+                                            BorderRadius.circular(18)),
+                                    child: Icon(
+                                        Icons.health_and_safety_outlined,
+                                        size: 32,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary))),
+                            const SizedBox(height: 20),
+                            Text('수호천사',
+                                style:
+                                    Theme.of(context).textTheme.headlineLarge),
+                            const SizedBox(height: 8),
+                            Text('오늘의 근무를 편안하게',
+                                style: TextStyle(
+                                    fontSize: 17,
+                                    height: 1.5,
+                                    color: AppStyle.mutedOf(context))),
+                            const SizedBox(height: 28),
+                            GlassSurface(
+                                padding: const EdgeInsets.all(20),
+                                child: LayoutBuilder(
+                                    builder: (context, bounds) =>
+                                        loginForm(bounds.maxWidth, 1))),
+                          ]))))));
 }

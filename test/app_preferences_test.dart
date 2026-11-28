@@ -58,7 +58,7 @@ void main() {
     expect(await AppPreferences(store: store).speechEnabled(), isTrue);
   });
   test(
-      'glass is default, old beta choices are ignored, explicit legacy choice persists',
+      'iOS is default, old beta choices are ignored, explicit legacy choice persists',
       () async {
     final store = MemoryStore();
     final preferences = AppPreferences(store: store);

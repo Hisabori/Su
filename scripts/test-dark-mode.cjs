@@ -35,10 +35,10 @@ let debugPage;
   for(const [index,value] of ['demo','fake'].entries()){
    const input=page.locator('input').nth(index);await input.click();await page.waitForTimeout(200);await page.keyboard.type(value,{delay:40});await page.keyboard.press('Tab');await page.waitForTimeout(150);assert.equal(await input.inputValue(),value);
   }
-  await page.getByRole('button',{name:'로그인',exact:true}).click();await page.getByText('안녕하세요!',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'로그인',exact:true}).click();await page.getByText('오늘',{exact:true}).waitFor();
   await page.getByRole('button',{name:'기기 상태',exact:true}).click();await page.getByRole('img',{name:/페트병 수거기 적재율 추이 그래프/}).waitFor();
   if(process.env.PWA_SCREENSHOT_DIR)await page.screenshot({path:require('node:path').join(process.env.PWA_SCREENSHOT_DIR,'dark-collector.png')});
-  await page.getByRole('button',{name:'Back',exact:true}).click();await page.getByText('안녕하세요!',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Back',exact:true}).click();await page.getByText('오늘',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
   console.log('PASS dark mode selection persists across reload, light/dark switching and authenticated graph navigation');
  } catch(error) { if(debugPage) console.error('DARK MODE NODES',await debugPage.locator('[role]').evaluateAll(nodes=>nodes.map(n=>({role:n.getAttribute('role'),label:n.getAttribute('aria-label'),checked:n.getAttribute('aria-checked'),text:n.innerText?.slice(0,150)})).slice(-40)));throw error; } finally {await browser.close();}

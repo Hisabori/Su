@@ -2,8 +2,13 @@ import 'package:flutter/cupertino.dart' show CupertinoThemeData;
 import 'package:flutter/material.dart';
 import 'liquid_page_transition.dart';
 import 'appearance_scope.dart';
+import 'ios_style.dart';
 
 abstract final class AppStyle {
+  static bool isIos(BuildContext context) =>
+      Theme.of(context).extension<IosTheme>() != null;
+  static ThemeData theme() => IosStyle.build(legacyTheme(), dark: false);
+  static ThemeData darkTheme() => IosStyle.build(legacyDarkTheme(), dark: true);
   static bool isBeta(BuildContext context) =>
       Theme.of(context).extension<BetaTheme>() != null;
   static bool isDark(BuildContext context) =>
@@ -33,7 +38,7 @@ abstract final class AppStyle {
   static const shadow = [
     BoxShadow(color: Color(0x071C1C1E), blurRadius: 16, offset: Offset(0, 4))
   ];
-  static ThemeData theme() => ThemeData(
+  static ThemeData legacyTheme() => ThemeData(
         extensions: const [BetaTheme()],
         useMaterial3: true,
         fontFamily: 'NanumGothic',
@@ -175,7 +180,7 @@ abstract final class AppStyle {
             color: teal, linearTrackColor: line),
         dividerTheme: const DividerThemeData(color: line),
       );
-  static ThemeData darkTheme() {
+  static ThemeData legacyDarkTheme() {
     final colors =
         ColorScheme.fromSeed(seedColor: teal, brightness: Brightness.dark)
             .copyWith(
@@ -186,7 +191,7 @@ abstract final class AppStyle {
                 onSurface: const Color(0xFFF2F2F7),
                 onSurfaceVariant: const Color(0xFFAEAEB2),
                 outlineVariant: const Color(0xFF38383A));
-    final light = theme();
+    final light = legacyTheme();
     return ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
@@ -239,7 +244,7 @@ abstract final class AppStyle {
         inputDecorationTheme:
             light.inputDecorationTheme.copyWith(fillColor: const Color(0xFF2C2C2E), enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: colors.outlineVariant)), focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: colors.primary, width: 1.5))),
         tooltipTheme: light.tooltipTheme,
-        snackBarTheme: light.snackBarTheme.copyWith(backgroundColor: const Color(0xFFDBE9E2), contentTextStyle: const TextStyle(color: Color(0xFF17291E))),
+        snackBarTheme: light.snackBarTheme.copyWith(backgroundColor: const Color(0xFFDBE9E2), contentTextStyle: const TextStyle(fontFamily: 'NanumGothic', color: Color(0xFF17291E))),
         progressIndicatorTheme: ProgressIndicatorThemeData(color: colors.primary, linearTrackColor: colors.outlineVariant),
         dividerTheme: DividerThemeData(color: colors.outlineVariant));
   }

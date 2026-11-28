@@ -17,6 +17,19 @@ class GlassSurface extends StatelessWidget {
   final double radius;
   @override
   Widget build(BuildContext context) {
+    if (AppStyle.isIos(context)) {
+      return SizedBox(
+          width: width,
+          child: Material(
+              color: AppStyle.surfaceOf(context),
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(math.min(radius, 16)),
+                  side: MediaQuery.highContrastOf(context)
+                      ? BorderSide(color: AppStyle.mutedOf(context))
+                      : BorderSide.none),
+              child: Padding(padding: padding, child: child)));
+    }
     final dark = AppStyle.isDark(context);
     final opaque = MediaQuery.highContrastOf(context);
     final panel = Container(
@@ -209,7 +222,10 @@ class GlassBackdrop extends StatelessWidget {
             child: IgnorePointer(
                 child: DecoratedBox(
                     decoration: BoxDecoration(
-                        gradient: enabled
+                        color: AppStyle.isIos(context)
+                            ? Theme.of(context).scaffoldBackgroundColor
+                            : null,
+                        gradient: enabled && !AppStyle.isIos(context)
                             ? LinearGradient(
                                 begin: Alignment.topLeft,
                                 end: Alignment.bottomRight,
@@ -227,7 +243,7 @@ class GlassBackdrop extends StatelessWidget {
                             : null)))),
         Positioned.fill(
             child: IgnorePointer(
-                child: enabled
+                child: enabled && !AppStyle.isIos(context)
                     ? const Stack(children: [
                         Positioned(
                             top: -110,

@@ -9,7 +9,7 @@ import 'package:suho_angel/theme/glass_surface.dart';
 
 void main() {
   testWidgets(
-      'theme changes persist without replacing navigator; legacy stays light',
+      'theme changes persist without replacing navigator; legacy preserves the previous glass design and dark mode',
       (tester) async {
     final saved = <String, String>{};
     const channel =
@@ -29,6 +29,7 @@ void main() {
     await tester.pumpAndSettle();
     BuildContext context() => tester.element(find.byType(LoginScreen));
     final navigator = Navigator.of(context());
+    expect(AppStyle.isIos(context()), isTrue);
     expect(
         await AppearanceScope.of(context())!.setMode!(ThemeMode.dark), isTrue);
     await tester.pumpAndSettle();
@@ -37,7 +38,9 @@ void main() {
     expect(Navigator.of(context()), same(navigator));
     await AppearanceScope.of(context())!.setEnabled(false);
     await tester.pumpAndSettle();
-    expect(Theme.of(context()).brightness, Brightness.light);
+    expect(Theme.of(context()).brightness, Brightness.dark);
+    expect(AppStyle.isIos(context()), isFalse);
+    expect(find.byType(BackdropFilter), findsWidgets);
     await AppearanceScope.of(context())!.setEnabled(true);
     await tester.pumpAndSettle();
     expect(Theme.of(context()).brightness, Brightness.dark);

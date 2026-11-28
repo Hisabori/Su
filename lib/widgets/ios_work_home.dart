@@ -1,0 +1,166 @@
+import 'package:flutter/material.dart';
+import '../models/work_info.dart';
+import '../theme/app_style.dart';
+import '../theme/glass_surface.dart';
+import 'app_icon.dart';
+
+class IosWorkHome extends StatelessWidget {
+  const IosWorkHome(
+      {super.key,
+      required this.info,
+      required this.name,
+      required this.onStart,
+      required this.onCollector,
+      required this.onCommunity,
+      required this.onHistory,
+      this.waitText});
+  final WorkInfo info;
+  final String? name, waitText;
+  final VoidCallback? onStart;
+  final VoidCallback onCollector, onCommunity, onHistory;
+
+  @override
+  Widget build(BuildContext context) => Center(
+      child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+              children: [
+                Semantics(
+                    header: true,
+                    child: Text('오늘',
+                        style: Theme.of(context).textTheme.headlineLarge)),
+                const SizedBox(height: 8),
+                Text(
+                    name == null || name!.trim().isEmpty
+                        ? '오늘도 차근차근 함께해요.'
+                        : '${name!.trim()} 님, 오늘도 차근차근 함께해요.',
+                    style: TextStyle(
+                        fontSize: 17,
+                        height: 1.5,
+                        color: AppStyle.mutedOf(context))),
+                const SizedBox(height: 28),
+                _heading(context, '오늘의 근무'),
+                GlassSurface(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary
+                                            .withValues(alpha: .1),
+                                        borderRadius:
+                                            BorderRadius.circular(12)),
+                                    child: const AppIcon(AppIconKind.history,
+                                        size: 24)),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                      Text('배정된 근무',
+                                          style: TextStyle(
+                                              fontSize: 13,
+                                              color:
+                                                  AppStyle.mutedOf(context))),
+                                      const SizedBox(height: 4),
+                                      Text(info.name,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleLarge),
+                                    ])),
+                              ]),
+                          const SizedBox(height: 20),
+                          if (info.startTime == null &&
+                              info.endTime == null &&
+                              info.workMinutes == null &&
+                              info.restMinutes == null)
+                            const Text('근무 시간 정보가 없습니다.')
+                          else ...[
+                            if (info.startTime != null)
+                              _detail(context, '시작 시간', info.startTime!),
+                            if (info.endTime != null)
+                              _detail(context, '종료 시간', info.endTime!),
+                            if (info.workMinutes != null)
+                              _detail(context, '기준 작업', '${info.workMinutes}분'),
+                            if (info.restMinutes != null)
+                              _detail(context, '기준 휴식', '${info.restMinutes}분'),
+                          ],
+                          const SizedBox(height: 20),
+                          if (info.steps.isEmpty)
+                            const Text('진행할 작업 단계가 없습니다.')
+                          else
+                            FilledButton(
+                                onPressed: onStart, child: const Text('작업 시작')),
+                          if (waitText != null) ...[
+                            const SizedBox(height: 12),
+                            Text(waitText!, textAlign: TextAlign.center)
+                          ],
+                        ])),
+                const SizedBox(height: 10),
+                Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Text('질문은 음성으로 듣고, 버튼으로 답할 수 있어요.',
+                        style: TextStyle(
+                            fontSize: 13,
+                            height: 1.5,
+                            color: AppStyle.mutedOf(context)))),
+                const SizedBox(height: 30),
+                _heading(context, '바로가기'),
+                GlassSurface(
+                    child: Column(children: [
+                  _link('수거기 기록', '적재율 그래프와 조회 기록', AppIconKind.collector,
+                      onCollector),
+                  const Divider(indent: 58),
+                  _link('동료 이야기', '동료의 소식과 공지', AppIconKind.community,
+                      onCommunity),
+                  const Divider(indent: 58),
+                  _link('내 근무기록', '나의 근무 내역', AppIconKind.history, onHistory),
+                ])),
+              ])));
+  Widget _heading(BuildContext context, String text) => Padding(
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+      child: Semantics(
+          header: true,
+          child: Text(text,
+              style:
+                  const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))));
+  Widget _detail(BuildContext context, String label, String value) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 7),
+      child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          spacing: 16,
+          runSpacing: 4,
+          children: [
+            Text(label,
+                style:
+                    TextStyle(fontSize: 15, color: AppStyle.mutedOf(context))),
+            Text(value,
+                style:
+                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))
+          ]));
+  Widget _link(
+          String label, String detail, AppIconKind icon, VoidCallback onTap) =>
+      Semantics(
+          button: true,
+          label: label,
+          hint: detail,
+          onTap: onTap,
+          excludeSemantics: true,
+          child: ListTile(
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+              leading: AppIcon(icon, size: 26),
+              title: Text(label),
+              subtitle: Text(detail),
+              trailing: const Icon(Icons.chevron_right, size: 20),
+              onTap: onTap));
+}
