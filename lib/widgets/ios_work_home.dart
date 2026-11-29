@@ -3,6 +3,7 @@ import '../models/work_info.dart';
 import '../theme/app_style.dart';
 import '../theme/glass_surface.dart';
 import 'app_icon.dart';
+import 'weather_card.dart';
 
 class IosWorkHome extends StatelessWidget {
   const IosWorkHome(
@@ -113,6 +114,7 @@ class IosWorkHome extends StatelessWidget {
                             fontSize: 13,
                             height: 1.5,
                             color: AppStyle.mutedOf(context)))),
+                const WeatherCard(),
                 const SizedBox(height: 30),
                 _heading(context, '바로가기'),
                 GlassSurface(

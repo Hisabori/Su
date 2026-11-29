@@ -1,0 +1,126 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:suho_angel/services/weather_service.dart';
+import 'package:suho_angel/services/local_store.dart';
+import 'package:suho_angel/widgets/weather_card.dart';
+import 'package:suho_angel/theme/app_style.dart';
+
+Map<String, dynamic> sample(int code, {int day = 1}) => {
+      'current': {
+        'temperature_2m': 8.4,
+        'apparent_temperature': 5.1,
+        'wind_speed_10m': 3.2,
+        'precipitation': 1.2,
+        'weather_code': code,
+        'is_day': day,
+        'time': DateTime.utc(2026, 11, 29).millisecondsSinceEpoch ~/ 1000,
+      }
+    };
+
+class Store implements LocalStore {
+  final values = <String, String>{};
+  @override
+  Future<String?> read(String key) async => values[key];
+  @override
+  Future<void> write(String key, String value) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete(String key) async {
+    values.remove(key);
+  }
+}
+
+void main() {
+  test(
+      'weather codes use actual condition and distinguish night; stale data is marked',
+      () {
+    for (final pair in [
+      (0, WeatherKind.clear),
+      (3, WeatherKind.cloud),
+      (45, WeatherKind.fog),
+      (61, WeatherKind.rain),
+      (85, WeatherKind.snow),
+      (95, WeatherKind.storm)
+    ]) {
+      expect(WeatherNow.fromJson(sample(pair.$1)).kind, pair.$2);
+    }
+    expect(WeatherNow.fromJson(sample(0, day: 0)).label, '맑은 밤');
+    final w = WeatherNow.fromJson(sample(0));
+    expect(w.staleAt(w.time.add(const Duration(minutes: 46))), isTrue);
+    expect(w.staleAt(w.time.add(const Duration(minutes: 10))), isFalse);
+    final bad = sample(0);
+    (bad['current'] as Map).remove('temperature_2m');
+    expect(() => WeatherNow.fromJson(bad), throwsFormatException);
+    expect(() => WeatherNow.fromJson(sample(100)), throwsFormatException);
+  });
+  test('weather requests only rounded coordinates and no work authentication',
+      () async {
+    final service = WeatherService(client: MockClient((r) async {
+      expect(r.url.host, 'api.open-meteo.com');
+      expect(r.url.queryParameters['latitude'], '37.57');
+      expect(r.url.queryParameters['longitude'], '126.98');
+      expect(r.headers.containsKey('authorization'), isFalse);
+      return http.Response(jsonEncode(sample(61)), 200);
+    }));
+    expect((await service.fetch(37.568, 126.978)).kind, WeatherKind.rain);
+    await expectLater(service.fetch(91, 126), throwsFormatException);
+    service.dispose();
+  });
+  test('failed provider response does not manufacture sunny weather', () async {
+    final service = WeatherService(
+        client: MockClient((_) async => http.Response('{}', 503)));
+    await expectLater(service.fetch(37, 127), throwsFormatException);
+    service.dispose();
+  });
+  testWidgets(
+      'opt in, persisted region, failure retains old data, effect toggle and reduced motion',
+      (tester) async {
+    final store = Store();
+    var calls = 0;
+    var fail = false;
+    final service = WeatherService(client: MockClient((_) async {
+      calls++;
+      return http.Response(
+          fail ? '{}' : jsonEncode(sample(71)), fail ? 503 : 200);
+    }));
+    await tester.pumpWidget(MaterialApp(
+        theme: AppStyle.theme(),
+        home: MediaQuery(
+            data: const MediaQueryData(
+                disableAnimations: true, size: Size(390, 844)),
+            child: Scaffold(
+                body: SingleChildScrollView(
+                    child: WeatherCard(service: service, store: store))))));
+    await tester.pumpAndSettle();
+    expect(calls, 0);
+    await tester.tap(find.byTooltip('날씨 지역 선택'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('서울'));
+    await tester.pumpAndSettle();
+    expect(find.text('눈'), findsOneWidget);
+    expect(store.values['suho_weather_city'], '서울');
+    expect(tester.hasRunningAnimations, isFalse);
+    await tester.tap(find.text('효과 켜짐'));
+    await tester.pumpAndSettle();
+    expect(store.values['suho_weather_effects'], 'false');
+    await tester.pump(const Duration(minutes: 10));
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump(const Duration(minutes: 10));
+    expect(calls, 2);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    fail = true;
+    await tester.tap(find.text('새로고침'));
+    await tester.pumpAndSettle();
+    expect(find.text('눈'), findsOneWidget);
+    expect(find.textContaining('갱신하지 못했어요'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    service.dispose();
+  });
+}
