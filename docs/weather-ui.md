@@ -35,7 +35,8 @@
 
 기본 경로는 /api/weather → 기상청 HTTPS API이며 사원 UID·근무 인증정보를 기상청에 전송하지 않는다.
 참조 대화에서 찾은 서울시 지하철용 키는 재사용하지 않았다.
-실제 기상청 인증키는 아직 입력되지 않았으므로 운영 기상청 성공 응답은 미검증이다.
+2026-11-30 제공받은 인증키로 여주 대표 좌표의 실제 기상청 조회가 성공했다.
+운영 환경에는 KMA_SERVICE_KEY를 서버 Secret으로 등록했다. 개인 위치 정확도는 별도 검증 대상이다.
 
 - 공식 API와 활용신청: https://www.data.go.kr/data/15084084/openapi.do
 - 선택적 비상업 개발용 대안: --dart-define=WEATHER_PROVIDER=open-meteo
@@ -61,9 +62,9 @@ http://localhost:8080 에서 개인 키를 입력하면 된다. Node 22 이상 �
 Flutter analyze, 전체 Flutter 테스트, 서버 weather.test.cjs, JS Web 릴리스 빌드와 PWA 준비를 수행한다.
 scripts/test-weather-flow.cjs는 모의 날씨/업무 API로 위치 선택·기상 상태·오류·설정 복구·가림 입력·재로드 후 키 삭제를 확인한다.
 로컬 프록시에서 키 미설정 HTTP503/WX-NOT-CONFIGURED를 확인했다.
-실제 iPhone Safari·홈 화면 설치·실제 인증키의 기상청 권한/조회 성공은 아직 검증하지 않았다.
+실제 iPhone Safari·홈 화면 설치는 아직 검증하지 않았다. 기상청 인증과 대표 좌표 조회는 실제 응답으로 확인했다.
 운영 근무 기록을 생성하거나 변경하지 않았다.
 
 최종 로컬 검증: 정적 검사 문제 없음, Flutter 137개, 서버 날씨 테스트 8개,
 날씨 Chromium 11개 시나리오와 기존 PWA 회귀 8개 시나리오 통과.
-1.25.1+45 JavaScript 릴리스와 prepare-pwa.py 성공. 실제 기상청 키는 입력하지 않았다.
+1.25.1+45 JavaScript 릴리스와 prepare-pwa.py 성공. 당시 모의 API 검사와 이후 실제 기상청 조회를 구분한다.

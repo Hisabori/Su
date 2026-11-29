@@ -22,6 +22,18 @@ abstract final class IosStyle {
     return base.copyWith(
       extensions: const [BetaTheme(), IosTheme()],
       colorScheme: colors,
+      splashFactory: NoSplash.splashFactory,
+      highlightColor: blue.withValues(alpha: .08),
+      progressIndicatorTheme:
+          ProgressIndicatorThemeData(color: blue, linearTrackColor: line),
+      popupMenuTheme: PopupMenuThemeData(
+          color: surface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 8,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          textStyle:
+              TextStyle(fontFamily: 'NanumGothic', fontSize: 17, color: ink)),
       scaffoldBackgroundColor: background,
       cupertinoOverrideTheme: CupertinoThemeData(
           brightness: dark ? Brightness.dark : Brightness.light,
@@ -114,6 +126,7 @@ abstract final class IosStyle {
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
       bottomSheetTheme: base.bottomSheetTheme.copyWith(
+          showDragHandle: true,
           backgroundColor: surface,
           shape: const RoundedRectangleBorder(
               borderRadius: BorderRadius.vertical(top: Radius.circular(24)))),

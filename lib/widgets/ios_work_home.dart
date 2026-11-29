@@ -27,6 +27,12 @@ class IosWorkHome extends StatelessWidget {
           child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
               children: [
+                Text(_dateLabel(DateTime.now()),
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppStyle.mutedOf(context))),
+                const SizedBox(height: 6),
                 Semantics(
                     header: true,
                     child: Text('오늘',
@@ -119,13 +125,14 @@ class IosWorkHome extends StatelessWidget {
                 _heading(context, '바로가기'),
                 GlassSurface(
                     child: Column(children: [
-                  _link('수거기 기록', '적재율 그래프와 조회 기록', AppIconKind.collector,
-                      onCollector),
-                  const Divider(indent: 58),
-                  _link('동료 이야기', '동료의 소식과 공지', AppIconKind.community,
+                  _link(context, '수거기 기록', '적재율 그래프와 조회 기록',
+                      AppIconKind.collector, onCollector),
+                  const Divider(indent: 66),
+                  _link(context, '동료 이야기', '동료의 소식과 공지', AppIconKind.community,
                       onCommunity),
-                  const Divider(indent: 58),
-                  _link('내 근무기록', '나의 근무 내역', AppIconKind.history, onHistory),
+                  const Divider(indent: 66),
+                  _link(context, '내 근무기록', '나의 근무 내역', AppIconKind.history,
+                      onHistory),
                 ])),
               ])));
   Widget _heading(BuildContext context, String text) => Padding(
@@ -149,8 +156,17 @@ class IosWorkHome extends StatelessWidget {
                 style:
                     const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))
           ]));
-  Widget _link(
-          String label, String detail, AppIconKind icon, VoidCallback onTap) =>
+  String _dateLabel(DateTime date) => '${date.month}월 ${date.day}일 ${const [
+        '월요일',
+        '화요일',
+        '수요일',
+        '목요일',
+        '금요일',
+        '토요일',
+        '일요일'
+      ][date.weekday - 1]}';
+  Widget _link(BuildContext context, String label, String detail,
+          AppIconKind icon, VoidCallback onTap) =>
       Semantics(
           button: true,
           label: label,
@@ -160,9 +176,23 @@ class IosWorkHome extends StatelessWidget {
           child: ListTile(
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-              leading: AppIcon(icon, size: 26),
-              title: Text(label),
+              horizontalTitleGap: 14,
+              leading: Container(
+                  width: 36,
+                  height: 36,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                      color: switch (icon) {
+                        AppIconKind.collector => const Color(0xFF007D70),
+                        AppIconKind.community => const Color(0xFF8652C4),
+                        _ => const Color(0xFF0066CC),
+                      },
+                      borderRadius: BorderRadius.circular(9)),
+                  child: AppIcon(icon, size: 22, color: Colors.white)),
+              title: Text(label,
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text(detail),
-              trailing: const Icon(Icons.chevron_right, size: 20),
+              trailing: Icon(Icons.chevron_right,
+                  size: 18, color: AppStyle.mutedOf(context)),
               onTap: onTap));
 }

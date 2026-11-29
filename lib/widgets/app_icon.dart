@@ -5,9 +5,10 @@ export 'app_icon_paths.dart' show AppIconKind;
 
 /// Locally bundled Lucide vectors, customized with tinted tiles and micro-motion.
 class AppIcon extends StatefulWidget {
-  const AppIcon(this.kind, {super.key, this.size});
+  const AppIcon(this.kind, {super.key, this.size, this.color});
   final AppIconKind kind;
   final double? size;
+  final Color? color;
   @override
   State<AppIcon> createState() => _AppIconState();
 }
@@ -25,8 +26,8 @@ class _AppIconState extends State<AppIcon> {
               width: size,
               height: size,
               child: CustomPaint(
-                  painter: _IosIconPainter(
-                      widget.kind, Theme.of(context).colorScheme.primary))));
+                  painter: _IosIconPainter(widget.kind,
+                      widget.color ?? Theme.of(context).colorScheme.primary))));
     }
     return ExcludeSemantics(
         child: MouseRegion(
