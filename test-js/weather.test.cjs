@@ -10,7 +10,7 @@ function upstream({pty=0,sky=3,skyFail=false,auth=false,calls=[]}={}){
   const forecast=u.pathname.endsWith('getUltraSrtFcst');
   if(forecast&&skyFail)throw Error('no forecast');
   const base={baseDate:u.searchParams.get('base_date'),baseTime:u.searchParams.get('base_time'),nx:60,ny:127};
-  const rows=forecast?[{...base,category:'SKY',fcstDate:'20261129',fcstTime:'1500',fcstValue:String(sky)}]:Object.entries({T1H:6.2,WSD:3.3,RN1:pty?1.5:0,PTY:pty}).map(([category,value])=>({...base,category,obsrValue:String(value)}));
+  const rows=forecast?Array.from({length:6},(_,i)=>({...base,category:'SKY',fcstDate:'20261129',fcstTime:`${15+i}00`,fcstValue:String(sky)})):Object.entries({T1H:6.2,WSD:3.3,RN1:pty?1.5:0,PTY:pty}).map(([category,value])=>({...base,category,obsrValue:String(value)}));
   return {ok:true,text:async()=>JSON.stringify({response:{header:{resultCode:auth?'30':'00'},body:{items:{item:rows}}}})};
  };
 }
@@ -68,4 +68,27 @@ test('personal keys override server key and cannot share a cached authorization 
  await w.get(37.57,126.98,'mock-personal-key-111111111');assert.equal(calls,1);
  await w.get(37.57,126.98,'mock-personal-key-222222222');assert.equal(calls,2);
  await assert.rejects(w.get(37.57,126.98,'bad\r\nkey'),{code:'WX-KEY-FORMAT'});
+});
+test('six refreshes of the same publication reuse two upstream requests; new release invalidates immediately',async()=>{
+ let at=new Date('2026-11-29T05:45:00Z');const calls=[];
+ const w=createWeather({key:'test-only+key',fetcher:upstream({calls}),now:()=>new Date(at)});
+ let result;
+ for(let n=0;n<6;n++){at=new Date(Date.parse('2026-11-29T05:45:00Z')+n*10*60000);result=await w.get(37.57,126.98);}
+ assert.equal(calls.length,2);
+ assert.equal(result.sky_forecast_time,'202611291600');
+ at=new Date('2026-11-29T06:40:00Z');const next=await w.get(37.57,126.98);
+ assert.equal(calls.length,3);assert.equal(next.current.time,Date.parse('2026-11-29T06:00:00Z')/1000);
+ at=new Date('2026-11-29T06:45:00Z');await w.get(37.57,126.98);assert.equal(calls.length,4);
+});
+test('a failed sky fetch retries without redownloading the valid observation',async()=>{
+ let at=new Date('2026-11-29T05:45:00Z'),fail=true;const calls=[];
+ const good=upstream({calls});
+ const w=createWeather({key:'test-only+key',now:()=>new Date(at),fetcher:async u=>{
+  if(new URL(u).pathname.endsWith('getUltraSrtFcst')&&fail){calls.push(new URL(u));throw Error('temporary');}
+  return good(u);
+ }});
+ assert.equal((await w.get(37.57,126.98)).current.weather_code,-1);
+ fail=false;at=new Date('2026-11-29T05:56:00Z');
+ assert.equal((await w.get(37.57,126.98)).current.weather_code,2);
+ assert.equal(calls.filter(u=>u.pathname.endsWith('getUltraSrtNcst')).length,1);
 });

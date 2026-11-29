@@ -225,7 +225,7 @@ class _LoginScreenState extends State<LoginScreen> {
       Text('홈 화면에 설치: Safari 공유 → 홈 화면에 추가 / Chrome 메뉴 → 앱 설치',
           textAlign: TextAlign.center, style: TextStyle(fontSize: 12)),
       SizedBox(height: 8),
-      Text('v1.25.2 · 빌드 46',
+      Text('v1.25.3 · 빌드 47',
           textAlign: TextAlign.center, style: TextStyle(fontSize: 12)),
       SizedBox(height: 8),
       Text('로그인과 결과 저장에는 인터넷 연결이 필요합니다.',

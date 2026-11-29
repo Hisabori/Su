@@ -16,6 +16,7 @@ function grid(lat,lon){
 }
 function kst(date){return new Date(date.getTime()+9*3600000);}
 function stamp(date){const s=date.toISOString();return {date:s.slice(0,10).replaceAll('-',''),time:s.slice(11,16).replace(':','')};}
+function publication(current,minutes,baseMinute){const d=kst(new Date(current.getTime()-minutes*60000));d.setUTCMinutes(baseMinute,0,0);return stamp(d);}
 function daylight(date,lat,lon){
  const rad=Math.PI/180,yearStart=Date.UTC(date.getUTCFullYear(),0,0);
  const day=(date.getTime()-yearStart)/86400000;
@@ -28,13 +29,11 @@ function daylight(date,lat,lon){
  return altitude/rad>-.833;
 }
 function createWeather({key=process.env.KMA_SERVICE_KEY,fetcher=fetch,now=()=>new Date()}={}){
- const cache=new Map(),pending=new Map();
- async function load(lat,lon,g,key){
+ const cache=new Map(),pending=new Map(),releases=new Map(),releasePending=new Map();
+ async function load(lat,lon,g,key,current,digest){
   if(!key?.trim())throw new WeatherError('WX-NOT-CONFIGURED');
-  const current=now();
-  const base=kst(new Date(current.getTime()-40*60000));base.setUTCMinutes(0,0,0);
-  const s=stamp(base);
-  async function request(method,date,time){
+  const s=publication(current,40,0);
+  async function readUpstream(method,date,time){
    const u=new URL(HOST+method);
    let decoded=key.trim();try{decoded=decodeURIComponent(decoded);}catch{throw new WeatherError('WX-KEY-FORMAT');}
    for(const [k,v] of Object.entries({serviceKey:decoded,dataType:'JSON',numOfRows:1000,pageNo:1,base_date:date,base_time:time,...g}))u.searchParams.set(k,v);
@@ -50,7 +49,27 @@ function createWeather({key=process.env.KMA_SERVICE_KEY,fetcher=fetch,now=()=>ne
    if(String(header?.resultCode)!=='00')throw new WeatherError(['20','30','31','32'].includes(String(header?.resultCode))?'WX-AUTH':'WX-NO-DATA');
    const items=j?.response?.body?.items?.item;
    if(!Array.isArray(items)||items.length>1000)throw new WeatherError('WX-RESPONSE');
-   return items;
+   const matching=items.filter(x=>x.baseDate===date&&x.baseTime===time&&Number(x.nx)===g.nx&&Number(x.ny)===g.ny);
+   if(method==='getUltraSrtNcst'){
+    const selected=matching.filter(x=>['T1H','WSD','RN1','PTY'].includes(x.category));
+    const map=new Map(selected.map(x=>[x.category,x.obsrValue]));
+    for(const category of ['T1H','WSD','RN1','PTY']){const v=map.get(category);if(v==null||String(v).trim()===''||!Number.isFinite(Number(v)))throw new WeatherError('WX-NO-DATA');}
+    if(Number(map.get('T1H'))< -80||Number(map.get('T1H'))>60||Number(map.get('WSD'))<0||Number(map.get('RN1'))<0||![0,1,2,3,5,6,7].includes(Number(map.get('PTY'))))throw new WeatherError('WX-NO-DATA');
+    return selected;
+   }
+   const skies=matching.filter(x=>x.category==='SKY'&&['1','3','4'].includes(String(x.fcstValue))&&/^[0-9]{8}$/.test(x.fcstDate)&&/^[0-9]{4}$/.test(x.fcstTime));
+   if(!skies.length)throw new WeatherError('WX-NO-DATA');
+   return skies;
+  }
+  async function request(method,date,time){
+   const id=`${digest}:${g.nx},${g.ny}:${method}:${date}${time}`,saved=releases.get(id),at=now().getTime();
+   if(saved&&at-saved.at>=0&&at-saved.at<90*60000)return saved.rows;
+   if(releasePending.has(id))return releasePending.get(id);
+   const task=readUpstream(method,date,time).then(rows=>{
+    if(releases.size>=256)releases.delete(releases.keys().next().value);
+    releases.set(id,{at:now().getTime(),rows});return rows;
+   }).finally(()=>releasePending.delete(id));
+   releasePending.set(id,task);return task;
   }
   const rows=await request('getUltraSrtNcst',s.date,s.time);
   const values=new Map();
@@ -61,7 +80,7 @@ function createWeather({key=process.env.KMA_SERVICE_KEY,fetcher=fetch,now=()=>ne
   let code=({1:61,2:-2,3:73,5:51,6:-2,7:77})[pty]??-1;
   let skyTime=null;
   if(pty===0){
-   const fc=kst(new Date(current.getTime()-45*60000));fc.setUTCMinutes(30,0,0);const f=stamp(fc);
+   const f=publication(current,45,30);
    try{
     const forecast=await request('getUltraSrtFcst',f.date,f.time);
     const target=stamp(kst(current));const targetKey=target.date+target.time;
@@ -77,10 +96,11 @@ function createWeather({key=process.env.KMA_SERVICE_KEY,fetcher=fetch,now=()=>ne
   if(sessionKey!==undefined&&(typeof sessionKey!=='string'||! /^[A-Za-z0-9+/=%_-]{20,400}$/.test(sessionKey)))throw new WeatherError('WX-KEY-FORMAT',400);
   const resolvedKey=sessionKey??key;
   const digest=createHash('sha256').update(resolvedKey||'').digest('hex');
-  const g=grid(lat,lon),id=`${digest}:${g.nx},${g.ny}`,saved=cache.get(id),at=now().getTime();
+  const current=now(),s=publication(current,40,0),f=publication(current,45,30);
+  const g=grid(lat,lon),id=`${digest}:${g.nx},${g.ny}:${s.date}${s.time}:${f.date}${f.time}`,saved=cache.get(id),at=current.getTime();
   if(saved&&at-saved.at<600000)return saved.value;
   if(pending.has(id))return pending.get(id);
-  const task=load(lat,lon,g,resolvedKey).then(value=>{if(cache.size>=256)cache.delete(cache.keys().next().value);cache.set(id,{at,value});return value;}).finally(()=>pending.delete(id));
+  const task=load(lat,lon,g,resolvedKey,current,digest).then(value=>{if(cache.size>=256)cache.delete(cache.keys().next().value);cache.set(id,{at:now().getTime(),value});return value;}).finally(()=>pending.delete(id));
   pending.set(id,task);return task;
  }
  return {get};

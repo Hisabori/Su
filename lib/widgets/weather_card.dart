@@ -36,6 +36,7 @@ class _WeatherCardState extends State<WeatherCard>
   (double, double)? point;
   String? area, error;
   bool busy = false, effects = true, active = true, restored = false;
+  bool routeVisible = true;
   int generation = 0;
   DateTime? fetchedAt;
   @override
@@ -43,7 +44,6 @@ class _WeatherCardState extends State<WeatherCard>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     restore();
-    timer = Timer.periodic(const Duration(minutes: 10), (_) => refresh());
   }
 
   Future<void> restore() async {
@@ -67,15 +67,36 @@ class _WeatherCardState extends State<WeatherCard>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final wasVisible = routeVisible;
+    routeVisible = TickerMode.valuesOf(context).enabled;
     updateMotion();
+    if (!wasVisible &&
+        routeVisible &&
+        point != null &&
+        (fetchedAt == null ||
+            DateTime.now().difference(fetchedAt!).inMinutes >= 10)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) refresh();
+      });
+    }
   }
 
   void updateMotion() {
     if (!mounted) return;
+    if (active && routeVisible && point != null) {
+      timer ??= Timer.periodic(const Duration(minutes: 10), (_) => refresh());
+    } else {
+      timer?.cancel();
+      timer = null;
+    }
     final animate = active &&
+        routeVisible &&
         effects &&
         weather != null &&
+        weather!.kind != WeatherKind.unknown &&
+        !(weather!.kind == WeatherKind.clear && !weather!.isDay) &&
         !MediaQuery.disableAnimationsOf(context) &&
+        !MediaQuery.accessibleNavigationOf(context) &&
         !MediaQuery.highContrastOf(context);
     if (animate && !motion.isAnimating) motion.repeat();
     if (!animate) motion.stop();
@@ -110,6 +131,7 @@ class _WeatherCardState extends State<WeatherCard>
         generation++;
         setState(() {
           weather = null;
+          fetchedAt = null;
           error = null;
         });
         updateMotion();
@@ -155,6 +177,7 @@ class _WeatherCardState extends State<WeatherCard>
       point = next;
       area = choice == 'location' ? '현재 위치 주변' : choice;
       weather = null;
+      fetchedAt = null;
       error = null;
     });
     // Coordinates are transient; never persist or send to the work server.
@@ -164,7 +187,7 @@ class _WeatherCardState extends State<WeatherCard>
   }
 
   Future<void> refresh() async {
-    if (!mounted || busy || point == null || !active) return;
+    if (!mounted || busy || point == null || !active || !routeVisible) return;
     final token = generation;
     final p = point!;
     setState(() {
@@ -231,11 +254,9 @@ class _WeatherCardState extends State<WeatherCard>
                         child: ExcludeSemantics(
                             child: IgnorePointer(
                                 child: RepaintBoundary(
-                      child: AnimatedBuilder(
-                          animation: motion,
-                          builder: (_, child) => CustomPaint(
-                              painter: _WeatherPainter(
-                                  w.kind, w.isDay, motion.value))),
+                      child: CustomPaint(
+                          key: const ValueKey('weather-effects'),
+                          painter: _WeatherPainter(w.kind, w.isDay, motion)),
                     )))),
                   Padding(
                       padding: const EdgeInsets.all(20),
@@ -405,10 +426,11 @@ class _WeatherCardState extends State<WeatherCard>
 }
 
 class _WeatherPainter extends CustomPainter {
-  const _WeatherPainter(this.kind, this.day, this.phase);
+  _WeatherPainter(this.kind, this.day, this.clock) : super(repaint: clock);
   final WeatherKind kind;
   final bool day;
-  final double phase;
+  final Animation<double> clock;
+  double get phase => clock.value;
   @override
   void paint(Canvas canvas, Size size) {
     if (kind == WeatherKind.unknown) return;
@@ -467,7 +489,7 @@ class _WeatherPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WeatherPainter old) =>
-      kind != old.kind || day != old.day || phase != old.phase;
+      kind != old.kind || day != old.day || clock != old.clock;
 }
 
 class _WeatherKeyDialog extends StatefulWidget {

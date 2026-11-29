@@ -36,6 +36,7 @@ class Store implements LocalStore {
 }
 
 void main() {
+  setUp(WeatherService.clearSessionKey);
   test(
       'weather codes use actual condition and distinguish night; stale data is marked',
       () {
@@ -109,6 +110,58 @@ void main() {
     keyed = false;
     await service.fetch(37.3, 127.64);
     expect(service.hasSessionKey, isFalse);
+    service.dispose();
+  });
+  testWidgets(
+      'effects repaint without rebuilding painter; covered routes do not fetch',
+      (tester) async {
+    final visible = ValueNotifier(false);
+    addTearDown(visible.dispose);
+    final store = Store()..values['suho_weather_city'] = '서울';
+    var calls = 0;
+    final service = WeatherService(client: MockClient((_) async {
+      calls++;
+      return http.Response(jsonEncode(sample(61)), 200);
+    }));
+    await tester.pumpWidget(MaterialApp(
+        theme: AppStyle.theme(),
+        home: Scaffold(
+            body: ValueListenableBuilder<bool>(
+                valueListenable: visible,
+                builder: (_, shown, child) =>
+                    TickerMode(enabled: shown, child: child!),
+                child: WeatherCard(service: service, store: store)))));
+    await tester.pump();
+    expect(calls, 0);
+    visible.value = true;
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(calls, 1);
+    expect(tester.hasRunningAnimations, isTrue);
+    final painter = tester
+        .widget<CustomPaint>(find.byKey(const ValueKey('weather-effects')))
+        .painter;
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(
+        identical(
+            painter,
+            tester
+                .widget<CustomPaint>(
+                    find.byKey(const ValueKey('weather-effects')))
+                .painter),
+        isTrue);
+    visible.value = false;
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isFalse);
+    await tester.pump(const Duration(minutes: 10));
+    expect(calls, 1);
+    visible.value = true;
+    await tester.pump();
+    await tester.pump(const Duration(minutes: 10));
+    await tester.pump();
+    expect(calls, 2);
+    await tester.pumpWidget(const SizedBox());
     service.dispose();
   });
   testWidgets(
