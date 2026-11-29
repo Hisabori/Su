@@ -102,6 +102,21 @@ class _WeatherCardState extends State<WeatherCard>
 
   Future<void> choose(String choice) async {
     if (busy || !restored) return;
+    if (choice == 'key') {
+      final key = await showDialog<String>(
+          context: context, builder: (_) => const _WeatherKeyDialog());
+      if (key != null && mounted) {
+        service.setSessionKey(key);
+        generation++;
+        setState(() {
+          weather = null;
+          error = null;
+        });
+        updateMotion();
+        if (point != null) await refresh();
+      }
+      return;
+    }
     if (choice == 'off') {
       generation++;
       setState(() {
@@ -164,9 +179,11 @@ class _WeatherCardState extends State<WeatherCard>
           fetchedAt = DateTime.now();
         });
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted && token == generation) {
-        setState(() => error = '날씨를 갱신하지 못했어요. 연결을 확인해 주세요.');
+        setState(() => error = e is WeatherUnavailable
+            ? e.message
+            : '날씨를 갱신하지 못했어요. 연결을 확인해 주세요.');
       }
     } finally {
       if (mounted && token == generation) {
@@ -240,12 +257,17 @@ class _WeatherCardState extends State<WeatherCard>
                                           style: const TextStyle(
                                               fontWeight: FontWeight.w700))),
                                   PopupMenuButton<String>(
-                                      tooltip: '날씨 지역 선택',
+                                      tooltip: '날씨 설정',
                                       enabled: !busy && restored,
                                       icon: const Icon(Icons.more_horiz,
                                           color: Colors.white),
                                       onSelected: choose,
                                       itemBuilder: (_) => [
+                                            if (service.provider !=
+                                                'open-meteo')
+                                              const PopupMenuItem(
+                                                  value: 'key',
+                                                  child: Text('날씨 API 키 설정')),
                                             const PopupMenuItem(
                                                 value: 'location',
                                                 child: Text('현재 위치 사용')),
@@ -305,7 +327,8 @@ class _WeatherCardState extends State<WeatherCard>
                                           ])),
                                   const SizedBox(height: 14),
                                   Wrap(spacing: 20, runSpacing: 8, children: [
-                                    Text('체감 ${w.feelsLike.round()}°'),
+                                    if (w.feelsLike != null)
+                                      Text('체감 ${w.feelsLike!.round()}°'),
                                     Text('바람 ${w.wind.toStringAsFixed(1)}m/s'),
                                     Text('강수 ${w.rain.toStringAsFixed(1)}mm')
                                   ]),
@@ -355,14 +378,24 @@ class _WeatherCardState extends State<WeatherCard>
                                           fontWeight: FontWeight.w600)),
                                 TextButton(
                                     onPressed: () => launchUrl(
-                                        Uri.parse('https://open-meteo.com/'),
+                                        Uri.parse(w?.source == 'kma' ||
+                                                (w == null &&
+                                                    service.provider !=
+                                                        'open-meteo')
+                                            ? 'https://www.data.go.kr/data/15084084/openapi.do'
+                                            : 'https://open-meteo.com/'),
                                         mode: LaunchMode.externalApplication),
                                     style: TextButton.styleFrom(
                                         foregroundColor: Colors.white70,
                                         padding: EdgeInsets.zero,
                                         textStyle:
                                             const TextStyle(fontSize: 12)),
-                                    child: const Text('날씨 데이터 · Open-Meteo')),
+                                    child: Text(w?.source == 'kma' ||
+                                            (w == null &&
+                                                service.provider !=
+                                                    'open-meteo')
+                                        ? '날씨 데이터 · 기상청 실황·하늘예보'
+                                        : '날씨 데이터 · Open-Meteo')),
                               ]))),
                 ]))));
   }
@@ -378,6 +411,7 @@ class _WeatherPainter extends CustomPainter {
   final double phase;
   @override
   void paint(Canvas canvas, Size size) {
+    if (kind == WeatherKind.unknown) return;
     final p = Paint()..color = Colors.white.withValues(alpha: .14);
     final center = Offset(size.width * .83, 65);
     if (kind == WeatherKind.clear) {
@@ -405,11 +439,13 @@ class _WeatherPainter extends CustomPainter {
       }
     } else if (kind == WeatherKind.rain ||
         kind == WeatherKind.snow ||
+        kind == WeatherKind.sleet ||
         kind == WeatherKind.storm) {
       for (int i = 0; i < 32; i++) {
         final x = ((i * 83 + phase * 25) % 400) / 400 * size.width;
         final y = ((i * 47 + phase * 600) % 420) / 420 * size.height;
-        if (kind == WeatherKind.snow) {
+        if (kind == WeatherKind.snow ||
+            (kind == WeatherKind.sleet && i.isEven)) {
           canvas.drawCircle(Offset(x, y), 1.5 + i % 3, p);
         } else {
           canvas.drawLine(
@@ -432,4 +468,65 @@ class _WeatherPainter extends CustomPainter {
   @override
   bool shouldRepaint(_WeatherPainter old) =>
       kind != old.kind || day != old.day || phase != old.phase;
+}
+
+class _WeatherKeyDialog extends StatefulWidget {
+  const _WeatherKeyDialog();
+  @override
+  State<_WeatherKeyDialog> createState() => _WeatherKeyDialogState();
+}
+
+class _WeatherKeyDialogState extends State<_WeatherKeyDialog> {
+  final input = TextEditingController();
+  String? error;
+  void submit() {
+    final value = input.text.trim();
+    if (!RegExp(r'^[A-Za-z0-9+/=%_-]{20,400}$').hasMatch(value)) {
+      setState(() => error = '일반 인증키를 확인해 주세요.');
+      return;
+    }
+    Navigator.of(context).pop(value);
+  }
+
+  @override
+  void dispose() {
+    input.clear();
+    input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('날씨 API 키'),
+        content: SingleChildScrollView(
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+              const Text('공공데이터포털의 일반 인증키를 입력하세요. 기상청 단기예보 활용승인이 필요합니다.'),
+              const SizedBox(height: 16),
+              TextField(
+                  controller: input,
+                  obscureText: true,
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  keyboardType: TextInputType.visiblePassword,
+                  decoration:
+                      InputDecoration(labelText: '일반 인증키', errorText: error),
+                  onSubmitted: (_) => submit()),
+              const SizedBox(height: 16),
+              const Text(
+                  '키는 현재 로그인 세션에서만 사용하며, 로그아웃·새로고침 시 지워집니다. 조회할 때 이 사이트 서버로 전송되며 저장하거나 로그에 남기지 않습니다.',
+                  style: TextStyle(fontSize: 13, height: 1.5)),
+            ])),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(context).pop(''),
+              child: const Text('입력 키 지우기')),
+          TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('취소')),
+          TextButton(onPressed: submit, child: const Text('적용')),
+        ],
+      );
 }

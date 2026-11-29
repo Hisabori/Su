@@ -9,7 +9,7 @@ import 'package:suho_angel/widgets/weather_card.dart';
 import 'package:suho_angel/theme/app_style.dart';
 
 Map<String, dynamic> sample(int code, {int day = 1}) => {
-      'current': {
+      'current': <String, dynamic>{
         'temperature_2m': 8.4,
         'apparent_temperature': 5.1,
         'wind_speed_10m': 3.2,
@@ -60,13 +60,15 @@ void main() {
   });
   test('weather requests only rounded coordinates and no work authentication',
       () async {
-    final service = WeatherService(client: MockClient((r) async {
-      expect(r.url.host, 'api.open-meteo.com');
-      expect(r.url.queryParameters['latitude'], '37.57');
-      expect(r.url.queryParameters['longitude'], '126.98');
-      expect(r.headers.containsKey('authorization'), isFalse);
-      return http.Response(jsonEncode(sample(61)), 200);
-    }));
+    final service = WeatherService(
+        provider: 'open-meteo',
+        client: MockClient((r) async {
+          expect(r.url.host, 'api.open-meteo.com');
+          expect(r.url.queryParameters['latitude'], '37.57');
+          expect(r.url.queryParameters['longitude'], '126.98');
+          expect(r.headers.containsKey('authorization'), isFalse);
+          return http.Response(jsonEncode(sample(61)), 200);
+        }));
     expect((await service.fetch(37.568, 126.978)).kind, WeatherKind.rain);
     await expectLater(service.fetch(91, 126), throwsFormatException);
     service.dispose();
@@ -75,6 +77,38 @@ void main() {
     final service = WeatherService(
         client: MockClient((_) async => http.Response('{}', 503)));
     await expectLater(service.fetch(37, 127), throwsFormatException);
+    service.dispose();
+  });
+  test('KMA missing sky remains unknown and apparent temperature is optional',
+      () {
+    final data = sample(-1);
+    data['source'] = 'kma';
+    (data['current'] as Map)['apparent_temperature'] = null;
+    final w = WeatherNow.fromJson(data);
+    expect(w.kind, WeatherKind.unknown);
+    expect(w.feelsLike, isNull);
+    expect(w.staleAt(w.time.add(const Duration(minutes: 100))), isFalse);
+    expect(w.staleAt(w.time.add(const Duration(minutes: 121))), isTrue);
+    expect(WeatherNow.fromJson(sample(-2)).label, '비와 눈');
+  });
+  test('personal KMA key is a transient header and removed when cleared',
+      () async {
+    var keyed = true;
+    final service = WeatherService(client: MockClient((r) async {
+      expect(r.url.path, '/api/weather');
+      expect(r.url.toString().contains('mock-weather-key'), isFalse);
+      expect(r.headers['X-Weather-Key'],
+          keyed ? 'mock-weather-key-1234567890' : null);
+      expect(r.headers.containsKey('authorization'), isFalse);
+      return http.Response(jsonEncode({...sample(0), 'source': 'kma'}), 200);
+    }));
+    service.setSessionKey('mock-weather-key-1234567890');
+    expect(service.hasSessionKey, isTrue);
+    await service.fetch(37.3, 127.64);
+    service.setSessionKey('');
+    keyed = false;
+    await service.fetch(37.3, 127.64);
+    expect(service.hasSessionKey, isFalse);
     service.dispose();
   });
   testWidgets(
@@ -98,7 +132,7 @@ void main() {
                     child: WeatherCard(service: service, store: store))))));
     await tester.pumpAndSettle();
     expect(calls, 0);
-    await tester.tap(find.byTooltip('날씨 지역 선택'));
+    await tester.tap(find.byTooltip('날씨 설정'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('서울'));
     await tester.pumpAndSettle();

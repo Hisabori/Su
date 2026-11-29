@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
-enum WeatherKind { clear, cloud, fog, rain, snow, storm }
+enum WeatherKind { clear, cloud, fog, rain, snow, sleet, storm, unknown }
 
 class WeatherNow {
   const WeatherNow(
@@ -11,12 +11,17 @@ class WeatherNow {
       required this.rain,
       required this.code,
       required this.isDay,
-      required this.time});
-  final double temperature, feelsLike, wind, rain;
+      required this.time,
+      this.source = 'open-meteo'});
+  final double temperature, wind, rain;
+  final double? feelsLike;
+  final String source;
   final int code;
   final bool isDay;
   final DateTime time;
   WeatherKind get kind => switch (code) {
+        -1 => WeatherKind.unknown,
+        -2 => WeatherKind.sleet,
         0 || 1 => WeatherKind.clear,
         2 || 3 => WeatherKind.cloud,
         45 || 48 => WeatherKind.fog,
@@ -31,8 +36,11 @@ class WeatherNow {
         WeatherKind.rain => '비',
         WeatherKind.snow => '눈',
         WeatherKind.storm => '뇌우',
+        WeatherKind.sleet => '비와 눈',
+        WeatherKind.unknown => '강수 없음 · 하늘 미확인',
       };
-  bool staleAt(DateTime now) => now.difference(time).inMinutes > 45;
+  bool staleAt(DateTime now) =>
+      now.difference(time).inMinutes > (source == 'kma' ? 120 : 45);
   factory WeatherNow.fromJson(Map<String, dynamic> json) {
     final c = json['current'] as Map;
     double number(String key) {
@@ -45,6 +53,8 @@ class WeatherNow {
 
     final code = number('weather_code').toInt();
     if (!const {
+      -1,
+      -2,
       0,
       1,
       2,
@@ -78,8 +88,11 @@ class WeatherNow {
     }
     final seconds = number('time');
     return WeatherNow(
+        source: json['source'] == 'kma' ? 'kma' : 'open-meteo',
         temperature: number('temperature_2m'),
-        feelsLike: number('apparent_temperature'),
+        feelsLike: c['apparent_temperature'] == null
+            ? null
+            : number('apparent_temperature'),
         wind: number('wind_speed_10m'),
         rain: number('precipitation'),
         code: code,
@@ -90,8 +103,28 @@ class WeatherNow {
 }
 
 class WeatherService {
-  WeatherService({http.Client? client}) : _client = client ?? http.Client();
+  WeatherService(
+      {http.Client? client,
+      this.provider = const String.fromEnvironment('WEATHER_PROVIDER',
+          defaultValue: 'kma')})
+      : _client = client ?? http.Client();
   final http.Client _client;
+  final String provider;
+  static String? _sessionKey;
+  static void clearSessionKey() {
+    _sessionKey = null;
+  }
+
+  bool get hasSessionKey => _sessionKey != null;
+  void setSessionKey(String value) {
+    final key = value.trim();
+    if (key.isNotEmpty &&
+        !RegExp(r'^[A-Za-z0-9+/=%_-]{20,400}$').hasMatch(key)) {
+      throw const FormatException('key format');
+    }
+    _sessionKey = key.isEmpty ? null : key;
+  }
+
   Future<WeatherNow> fetch(double latitude, double longitude) async {
     if (!latitude.isFinite ||
         !longitude.isFinite ||
@@ -99,23 +132,54 @@ class WeatherService {
         longitude.abs() > 180) {
       throw const FormatException('coordinates');
     }
-    final uri = Uri.https('api.open-meteo.com', '/v1/forecast', {
-      'latitude': latitude.toStringAsFixed(2),
-      'longitude': longitude.toStringAsFixed(2),
-      'current':
-          'temperature_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m',
-      'wind_speed_unit': 'ms',
-      'timeformat': 'unixtime',
-      'forecast_days': '1',
-    });
-    final response =
-        await _client.get(uri).timeout(const Duration(seconds: 12));
+    final uri = provider == 'open-meteo'
+        ? Uri.https('api.open-meteo.com', '/v1/forecast', {
+            'latitude': latitude.toStringAsFixed(2),
+            'longitude': longitude.toStringAsFixed(2),
+            'current':
+                'temperature_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m',
+            'wind_speed_unit': 'ms',
+            'timeformat': 'unixtime',
+            'forecast_days': '1',
+          })
+        : Uri.base
+            .replace(path: '/api/weather', fragment: '', queryParameters: {
+            'lat': latitude.toStringAsFixed(2),
+            'lon': longitude.toStringAsFixed(2),
+          });
+    final response = await _client
+        .get(uri,
+            headers: provider != 'open-meteo' && _sessionKey != null
+                ? {'X-Weather-Key': _sessionKey!}
+                : null)
+        .timeout(const Duration(seconds: 20));
     if (response.statusCode != 200) {
+      if (provider != 'open-meteo') {
+        try {
+          final code = (jsonDecode(response.body) as Map)['error_code'];
+          if (code == 'WX-NOT-CONFIGURED') {
+            throw const WeatherUnavailable('날씨 설정에서 공공데이터포털 인증키를 입력해 주세요.');
+          }
+          if (code == 'WX-AUTH') {
+            throw const WeatherUnavailable(
+                '기상청 이용 권한을 확인해 주세요. 인증키와 단기예보 활용승인이 필요합니다.');
+          }
+        } on WeatherUnavailable {
+          rethrow;
+        } catch (_) {/* Never expose upstream payloads. */}
+      }
       throw const FormatException('weather unavailable');
     }
     return WeatherNow.fromJson(
         jsonDecode(response.body) as Map<String, dynamic>);
   }
 
-  void dispose() => _client.close();
+  void dispose() {
+    _client.close();
+  }
+}
+
+class WeatherUnavailable implements Exception {
+  const WeatherUnavailable(this.message);
+  final String message;
 }

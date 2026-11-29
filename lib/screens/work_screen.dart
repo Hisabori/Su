@@ -1,4 +1,5 @@
 import '../services/device_check_journal.dart';
+import '../services/weather_service.dart';
 import '../services/kiosk_result_sync.dart';
 import '../services/kiosk_sync_scope.dart';
 import '../widgets/glass_action_bar.dart';
@@ -174,6 +175,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    WeatherService.clearSessionKey();
     registerUpdateCheckpoint(null);
     WidgetsBinding.instance.removeObserver(this);
     timer?.cancel();
