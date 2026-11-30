@@ -1,0 +1,1 @@
+Original Suho Angel vector animations created for this project. No third-party animation artwork. Distributed under the repository license. Player: lottie (MIT); see Flutter licenses.

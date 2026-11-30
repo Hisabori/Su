@@ -1,3 +1,4 @@
+import 'app_motion.dart';
 import 'app_icon.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -313,12 +314,15 @@ class CompletionPanel extends StatelessWidget {
                       children: [
                         Align(
                             alignment: Alignment.centerLeft,
-                            child: Icon(
-                                scheduled
-                                    ? Icons.schedule
-                                    : Icons.check_circle_outline,
-                                size: 48,
-                                color: Theme.of(context).colorScheme.primary)),
+                            child: scheduled
+                                ? Icon(
+                                    scheduled
+                                        ? Icons.schedule
+                                        : Icons.check_circle_outline,
+                                    size: 48,
+                                    color:
+                                        Theme.of(context).colorScheme.primary)
+                                : const AppMotion(success: true)),
                         const SizedBox(height: 18),
                         Text(
                             name == null || name!.trim().isEmpty

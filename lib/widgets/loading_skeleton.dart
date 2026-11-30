@@ -1,3 +1,4 @@
+import 'app_motion.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_style.dart';
 import '../theme/glass_surface.dart';
@@ -103,12 +104,15 @@ class LoadingSkeleton extends StatelessWidget {
                   color: AppStyle.mintOf(context).withValues(alpha: .09),
                   borderRadius: BorderRadius.circular(18)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Container(
-                    width: 7,
-                    height: 7,
-                    decoration: BoxDecoration(
-                        color: AppStyle.mintOf(context),
-                        shape: BoxShape.circle)),
+                if (AppStyle.isIos(context))
+                  const AppMotion(success: false, size: 24),
+                if (!AppStyle.isIos(context))
+                  Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                          color: AppStyle.mintOf(context),
+                          shape: BoxShape.circle)),
                 const SizedBox(width: 10),
                 Flexible(
                     child: Text(label,
