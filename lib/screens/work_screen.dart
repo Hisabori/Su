@@ -1,3 +1,4 @@
+import '../widgets/glass_notice_dialog.dart';
 import '../services/device_check_journal.dart';
 import '../services/weather_service.dart';
 import '../services/server_work_hours_service.dart';
@@ -735,9 +736,18 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
     updateWorkCheckNotice();
   }
 
+  bool collectorNoticeOpen = false;
   bool allowManualCollectorQuery() {
     if (complete || workStatus != null) return true;
-    notice('먼저 체크리스트 질문에 모두 답변해 주세요. 완료 후 수거기를 조회할 수 있어요.');
+    if (mounted && !collectorNoticeOpen) {
+      collectorNoticeOpen = true;
+      unawaited(showDialog<void>(
+              context: context,
+              barrierColor: Colors.black.withValues(alpha: .24),
+              builder: (_) => const GlassNoticeDialog(
+                  message: '먼저 체크리스트 질문에 모두 답변해 주세요. 완료 후 수거기를 조회할 수 있어요.'))
+          .whenComplete(() => collectorNoticeOpen = false));
+    }
     return false;
   }
 

@@ -119,9 +119,12 @@ const headers={'content-type':'application/json; charset=utf-8','access-control-
   }
   if (!process.env.PWA_DEVICE_TEST_CASE || process.env.PWA_DEVICE_TEST_CASE==='checklist-gate') {
    const flow=await fixture();
+   await flow.page.waitForTimeout(1500); // Let the existing initial background poll settle.
    const before=flow.state.kioskRequests.length;
    await flow.page.getByRole('button',{name:'기기 상태',exact:true}).click();
    await flow.page.getByText('먼저 체크리스트 질문에 모두 답변해 주세요. 완료 후 수거기를 조회할 수 있어요.',{exact:true}).first().waitFor();
+ if (process.env.PWA_NOTICE_SCREENSHOT) await flow.page.screenshot({path:process.env.PWA_NOTICE_SCREENSHOT});
+ await flow.page.getByRole('button',{name:'확인',exact:true}).click();
    await flow.page.getByText('질문 1 / 1',{exact:true}).waitFor();
    assert.equal(flow.state.kioskRequests.length,before);
    assert.equal(flow.state.saves.length,0);assert.equal(flow.state.deletes,0);

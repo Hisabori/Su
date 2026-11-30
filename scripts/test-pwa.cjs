@@ -79,6 +79,7 @@ let debugPage;
  assert.equal(spoken.text,'첫 번째 확인');assert.equal(spoken.rate,0.95);assert.equal(spoken.lang,'ko-KR');
  await page.getByRole('button',{name:'기기 상태',exact:true}).click();
  await page.getByText('먼저 체크리스트 질문에 모두 답변해 주세요. 완료 후 수거기를 조회할 수 있어요.',{exact:true}).first().waitFor();
+ await page.getByRole('button',{name:'확인',exact:true}).click();
  await page.getByText('질문 1 / 2',{exact:true}).waitFor();
  console.log('PASS unfinished checklist query is blocked with guidance and preserves the question');
  if(process.env.PWA_SCREENSHOT_DIR) { await page.waitForTimeout(1200); await page.screenshot({path:require('node:path').join(process.env.PWA_SCREENSHOT_DIR,'question-panel.png')}); }
