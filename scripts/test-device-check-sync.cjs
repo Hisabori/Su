@@ -117,6 +117,24 @@ const headers={'content-type':'application/json; charset=utf-8','access-control-
    }
    return;
   }
+  if (!process.env.PWA_DEVICE_TEST_CASE || process.env.PWA_DEVICE_TEST_CASE==='checklist-gate') {
+   const flow=await fixture();
+   const before=flow.state.kioskRequests.length;
+   await flow.page.getByRole('button',{name:'기기 상태',exact:true}).click();
+   await flow.page.getByText('먼저 체크리스트 질문에 모두 답변해 주세요. 완료 후 수거기를 조회할 수 있어요.',{exact:true}).first().waitFor();
+   await flow.page.getByText('질문 1 / 1',{exact:true}).waitFor();
+   assert.equal(flow.state.kioskRequests.length,before);
+   assert.equal(flow.state.saves.length,0);assert.equal(flow.state.deletes,0);
+   await flow.page.getByRole('button',{name:'예',exact:true}).click();
+   await flow.page.getByText('서버에 작업 결과를 저장했습니다.',{exact:true}).last().waitFor();
+   assert.equal(flow.state.saves.length,1);
+   await flow.page.getByRole('button',{name:'기기 상태',exact:true}).click();
+   await flow.page.getByText('수거기 적재율 기록',{exact:true}).waitFor();
+   assert.ok(flow.state.kioskRequests.length>before);
+   await flow.context.close();
+   console.log('PASS checklist query shows notice without request, state loss or submission; completed query remains available (mock APIs)');
+   return;
+  }
   await preparationRace();
   if(process.env.PWA_DEVICE_TEST_CASE==='prepare-race')return;
   const {context,page,state,ready}=await fixture();

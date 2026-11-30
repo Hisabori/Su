@@ -735,8 +735,15 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
     updateWorkCheckNotice();
   }
 
+  bool allowManualCollectorQuery() {
+    if (complete || workStatus != null) return true;
+    notice('먼저 체크리스트 질문에 모두 답변해 주세요. 완료 후 수거기를 조회할 수 있어요.');
+    return false;
+  }
+
   Future<DeviceReading?> fetchManualDeviceReading(
       {Future<void> Function()? beforeRead}) {
+    if (!allowManualCollectorQuery()) return Future.value(null);
     final recordForWork = canRecordDeviceCheck;
     adminCheckNotice = null;
     final user = sessionUser;
@@ -799,6 +806,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
 
   Future<void> showDeviceHistory({bool recordOnOpen = true}) async {
     if (!mounted || checkedOut || checkingOut) return;
+    if (!allowManualCollectorQuery()) return;
     holdMedia();
     final reading =
         recordOnOpen ? fetchManualDeviceReading(beforeRead: stopAudio) : null;
@@ -831,6 +839,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                   kiosk: kiosk,
                   workCheckNotice: workCheckNotice,
                   onRefresh: () async {
+                    if (!allowManualCollectorQuery()) return;
                     await fetchManualDeviceReading();
                     await pollDevice(force: true);
                   })));
@@ -841,6 +850,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
 
   Future<void> showDevice() async {
     if (!mounted || checkedOut || checkingOut) return;
+    if (!allowManualCollectorQuery()) return;
     holdMedia();
     try {
       final reading = await fetchManualDeviceReading(beforeRead: stopAudio);

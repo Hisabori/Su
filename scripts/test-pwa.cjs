@@ -78,13 +78,9 @@ let debugPage;
  const spoken=await page.evaluate(()=>window.__speechCalls[0]);
  assert.equal(spoken.text,'첫 번째 확인');assert.equal(spoken.rate,0.95);assert.equal(spoken.lang,'ko-KR');
  await page.getByRole('button',{name:'기기 상태',exact:true}).click();
- await page.getByText('수거기 적재율 기록',{exact:true}).waitFor();
- await page.getByText('0.0%',{exact:true}).last().waitFor();
- await page.getByRole('img',{name:/페트병 수거기 적재율 추이 그래프/}).waitFor();
- if(process.env.PWA_SCREENSHOT_DIR) { await page.waitForTimeout(500); await page.screenshot({path:require('node:path').join(process.env.PWA_SCREENSHOT_DIR,'kiosk-status.png')}); }
- await page.getByRole('button',{name:'Back',exact:true}).click();
+ await page.getByText('먼저 체크리스트 질문에 모두 답변해 주세요. 완료 후 수거기를 조회할 수 있어요.',{exact:true}).first().waitFor();
  await page.getByText('질문 1 / 2',{exact:true}).waitFor();
- console.log('PASS assigned collector chart uses API values and returns to the same question');
+ console.log('PASS unfinished checklist query is blocked with guidance and preserves the question');
  if(process.env.PWA_SCREENSHOT_DIR) { await page.waitForTimeout(1200); await page.screenshot({path:require('node:path').join(process.env.PWA_SCREENSHOT_DIR,'question-panel.png')}); }
  await page.getByRole('button',{name:'설정',exact:true}).click();
  await page.getByRole('switch',{name:/질문 자동 읽기/}).click();
@@ -117,9 +113,8 @@ let debugPage;
  assert.equal(saves,1);
  const result=calls.find(c=>c.path.endsWith('/work_result'));
  assert.equal(result.body.start_time,'2026-11-15 09:15:00');assert.equal(result.body.end_time,'2026-11-15 09:15:00');
- assert.equal(result.method,'PUT');assert.equal(JSON.parse(result.body.result_json).length,3);
- assert.equal(JSON.parse(result.body.result_json).filter(row=>row.type==='device_check').length,1);
- assert.equal(JSON.parse(result.body.result_json).find(row=>row.type==='device_check')['기기상태체크'],'0.0%');
+ assert.equal(result.method,'PUT');assert.equal(JSON.parse(result.body.result_json).length,2);
+ assert.equal(JSON.parse(result.body.result_json).filter(row=>row.type==='device_check').length,0);
  assert.equal(JSON.parse(result.body.result_json)[0]['비고'],1);
  await page.getByRole('button',{name:'근무기록 자세히 보기',exact:true}).click();
  await page.getByRole('group',{name:/서버 저장 완료/}).waitFor();
