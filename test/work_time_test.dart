@@ -7,6 +7,27 @@ import 'package:suho_angel/widgets/completion_panel.dart';
 import 'package:suho_angel/screens/result_log_screen.dart';
 
 void main() {
+  test('confirmed morning and afternoon display policy ignores response times',
+      () {
+    for (final entry in {'오전근무': 9, '오후 근무': 12}.entries) {
+      final record = <String, dynamic>{
+        'work_name': entry.key,
+        'request': {'work_date': '2026-11-30'},
+        'started_at': '2026-11-30T00:33:00Z',
+        'ended_at': '2026-11-30T00:41:00Z'
+      };
+      final hours = WorkHours.forDisplay(record);
+      expect(hours.start,
+          DateTime(2026, 11, 30, entry.value, entry.value == 9 ? 0 : 15));
+      expect(hours.end,
+          DateTime(2026, 11, 30, entry.value + 3, entry.value == 9 ? 0 : 30));
+      expect(hours.configured, isTrue);
+      expect(hours.recorded, isFalse);
+      expect(hours.durationLabel, entry.value == 9 ? '3시간' : '3시간 15분');
+      expect(record['started_at'], '2026-11-30T00:33:00Z');
+    }
+    expect(WorkHours.forDisplay({'work_name': '기타근무'}).isComplete, isFalse);
+  });
   test('server shift is separate from response time and supports overnight',
       () {
     final day = DateTime(2026, 11, 15);

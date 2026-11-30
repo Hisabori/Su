@@ -1280,6 +1280,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
         scheduled: !complete,
         serverHours: complete,
         recordedHours: hours.recorded,
+        configuredHours: hours.configured,
         hoursMessage: hoursLookupMessage,
         onRefreshHours: loading || checkedOut ? null : load,
         start: complete ? hours.start : reentryStart,

@@ -3,9 +3,11 @@ import 'work_schedule.dart';
 
 /// A server schedule is separate from the time spent answering in the app.
 class WorkHours {
-  const WorkHours(this.start, this.end, {this.recorded = false});
+  const WorkHours(this.start, this.end,
+      {this.recorded = false, this.configured = false});
   final DateTime? start, end;
   final bool recorded;
+  final bool configured;
   factory WorkHours.forWork(WorkInfo work, DateTime day) {
     final start = WorkSchedule.timeOnDay(work.startTime, day);
     var end = WorkSchedule.timeOnDay(work.endTime, day);
@@ -25,6 +27,22 @@ class WorkHours {
       DateTime.tryParse('${record['scheduled_end_at'] ?? ''}')?.toLocal());
   bool get isComplete => start != null && end != null && !end!.isBefore(start!);
   factory WorkHours.forDisplay(Map<String, dynamic> record) {
+    // User-confirmed shift policy is display-only; never changes API timestamps
+    // or automatic start/finish scheduling.
+    final name = '${record['work_name'] ?? ''}'.replaceAll(RegExp(r'\s+'), '');
+    final requestForDay = record['request'];
+    final rawDay = requestForDay is Map ? requestForDay['work_date'] : null;
+    final day = DateTime.tryParse('$rawDay') ??
+        DateTime.tryParse('${record['started_at'] ?? ''}')?.toLocal();
+    if (day != null && (name == '오전근무' || name == '오후근무')) {
+      final morning = name == '오전근무';
+      return WorkHours(
+          DateTime(
+              day.year, day.month, day.day, morning ? 9 : 12, morning ? 0 : 15),
+          DateTime(day.year, day.month, day.day, morning ? 12 : 15,
+              morning ? 0 : 30),
+          configured: true);
+    }
     final schedule = WorkHours.fromRecord(record);
     if (schedule.isComplete) return schedule;
     final data = record['server_recorded_hours'], request = record['request'];

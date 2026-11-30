@@ -22,6 +22,7 @@ class CompletionPanel extends StatelessWidget {
       this.scheduled = false,
       this.serverHours = false,
       this.recordedHours = false,
+      this.configuredHours = false,
       this.hoursMessage,
       this.onRefreshHours,
       this.activityStart,
@@ -38,6 +39,7 @@ class CompletionPanel extends StatelessWidget {
   /// A server status response alone does not prove a successful result save.
   final bool scheduled, serverHours;
   final bool recordedHours;
+  final bool configuredHours;
   final String? hoursMessage;
 
   @override
@@ -142,7 +144,9 @@ class CompletionPanel extends StatelessWidget {
                                           Text(
                                               recordedHours
                                                   ? '서버 저장 근무시간'
-                                                  : '서버 기준 근무시간',
+                                                  : configuredHours
+                                                      ? '정해진 근무시간'
+                                                      : '서버 기준 근무시간',
                                               style: TextStyle(
                                                   fontSize: 13,
                                                   color: AppStyle.mutedOf(
@@ -330,11 +334,13 @@ class CompletionPanel extends StatelessWidget {
                                   Text(
                                       recordedHours
                                           ? '서버 저장 근무시간'
-                                          : serverHours
-                                              ? '서버 기준 근무시간'
-                                              : scheduled
-                                                  ? '예정된 근무시간'
-                                                  : '근무시간',
+                                          : configuredHours
+                                              ? '정해진 근무시간'
+                                              : serverHours
+                                                  ? '서버 기준 근무시간'
+                                                  : scheduled
+                                                      ? '예정된 근무시간'
+                                                      : '근무시간',
                                       style: TextStyle(
                                           fontSize: 13,
                                           color: AppStyle.mutedOf(context))),
