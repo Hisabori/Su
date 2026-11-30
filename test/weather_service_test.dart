@@ -16,7 +16,7 @@ Map<String, dynamic> sample(int code, {int day = 1}) => {
         'precipitation': 1.2,
         'weather_code': code,
         'is_day': day,
-        'time': DateTime.utc(2026, 11, 29).millisecondsSinceEpoch ~/ 1000,
+        'time': DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000,
       }
     };
 
@@ -37,6 +37,29 @@ class Store implements LocalStore {
 
 void main() {
   setUp(WeatherService.clearSessionKey);
+  testWidgets('old observations show stale status without sky effects',
+      (tester) async {
+    final store = Store()..values['suho_weather_city'] = '서울';
+    final data = sample(61);
+    (data['current'] as Map)['time'] = DateTime.now()
+            .subtract(const Duration(days: 1))
+            .millisecondsSinceEpoch ~/
+        1000;
+    final service = WeatherService(
+        client: MockClient((_) async => http.Response(jsonEncode(data), 200)));
+    await tester.pumpWidget(MaterialApp(
+        theme: AppStyle.theme(),
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: WeatherCard(service: service, store: store)))));
+    await tester.pumpAndSettle();
+    expect(find.text('이전 관측 자료 · 새로고침해 주세요'), findsOneWidget);
+    expect(find.byKey(const ValueKey('weather-effects')), findsNothing);
+    expect(tester.hasRunningAnimations, isFalse);
+    await tester.pumpWidget(const SizedBox());
+    service.dispose();
+  });
+
   test(
       'weather codes use actual condition and distinguish night; stale data is marked',
       () {

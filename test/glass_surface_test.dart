@@ -4,7 +4,7 @@ import 'package:suho_angel/theme/app_style.dart';
 import 'package:suho_angel/theme/glass_surface.dart';
 
 void main() {
-  testWidgets('glass blur is legacy-only and high contrast remains opaque',
+  testWidgets('modern and legacy glass preserve opaque high contrast',
       (tester) async {
     Widget app(ThemeData theme, {bool highContrast = false}) => MaterialApp(
         theme: theme,
@@ -18,7 +18,7 @@ void main() {
     expect(find.byType(Card), findsOneWidget);
     await tester.pumpWidget(app(AppStyle.theme()));
     await tester.pumpAndSettle();
-    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(BackdropFilter), findsOneWidget);
     await tester.pumpWidget(app(AppStyle.legacyTheme()));
     await tester.pumpAndSettle();
     expect(find.byType(BackdropFilter), findsOneWidget);

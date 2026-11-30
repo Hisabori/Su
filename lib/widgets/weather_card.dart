@@ -94,6 +94,7 @@ class _WeatherCardState extends State<WeatherCard>
         effects &&
         weather != null &&
         weather!.kind != WeatherKind.unknown &&
+        !weather!.staleAt(DateTime.now()) &&
         !(weather!.kind == WeatherKind.clear && !weather!.isDay) &&
         !MediaQuery.disableAnimationsOf(context) &&
         !MediaQuery.accessibleNavigationOf(context) &&
@@ -249,14 +250,18 @@ class _WeatherCardState extends State<WeatherCard>
                     ? (dark ? Colors.black : const Color(0xFF152A3D))
                     : sky,
                 child: Stack(children: [
-                  if (w != null && effects && !high)
+                  if (w != null &&
+                      effects &&
+                      !high &&
+                      !w.staleAt(DateTime.now()))
                     Positioned.fill(
                         child: ExcludeSemantics(
                             child: IgnorePointer(
                                 child: RepaintBoundary(
                       child: CustomPaint(
                           key: const ValueKey('weather-effects'),
-                          painter: _WeatherPainter(w.kind, w.isDay, motion)),
+                          painter: _WeatherPainter(w.kind, w.isDay, motion,
+                              wind: w.wind, rain: w.rain)),
                     )))),
                   Padding(
                       padding: const EdgeInsets.all(20),
@@ -346,6 +351,28 @@ class _WeatherCardState extends State<WeatherCard>
                                                         fontWeight:
                                                             FontWeight.w600))),
                                           ])),
+                                  const SizedBox(height: 12),
+                                  Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 7),
+                                      decoration: BoxDecoration(
+                                          color: Colors.white
+                                              .withValues(alpha: .12),
+                                          borderRadius:
+                                              BorderRadius.circular(18),
+                                          border: Border.all(
+                                              color: Colors.white
+                                                  .withValues(alpha: .2))),
+                                      child: Text(
+                                          w.staleAt(DateTime.now())
+                                              ? '이전 관측 자료 · 새로고침해 주세요'
+                                              : error != null
+                                                  ? '갱신 실패 · 마지막 자료 표시'
+                                                  : busy
+                                                      ? '새 자료 확인 중'
+                                                      : '최근 관측 자료',
+                                          style:
+                                              const TextStyle(fontSize: 12))),
                                   const SizedBox(height: 14),
                                   Wrap(spacing: 20, runSpacing: 8, children: [
                                     if (w.feelsLike != null)
@@ -426,7 +453,10 @@ class _WeatherCardState extends State<WeatherCard>
 }
 
 class _WeatherPainter extends CustomPainter {
-  _WeatherPainter(this.kind, this.day, this.clock) : super(repaint: clock);
+  _WeatherPainter(this.kind, this.day, this.clock,
+      {required this.wind, required this.rain})
+      : super(repaint: clock);
+  final double wind, rain;
   final WeatherKind kind;
   final bool day;
   final Animation<double> clock;
@@ -463,15 +493,18 @@ class _WeatherPainter extends CustomPainter {
         kind == WeatherKind.snow ||
         kind == WeatherKind.sleet ||
         kind == WeatherKind.storm) {
-      for (int i = 0; i < 32; i++) {
-        final x = ((i * 83 + phase * 25) % 400) / 400 * size.width;
+      final count = (18 + rain.clamp(0, 15) * 2).round();
+      for (int i = 0; i < count; i++) {
+        final x = ((i * 83 + phase * (25 + wind.clamp(0, 20) * 7)) % 400) /
+            400 *
+            size.width;
         final y = ((i * 47 + phase * 600) % 420) / 420 * size.height;
         if (kind == WeatherKind.snow ||
             (kind == WeatherKind.sleet && i.isEven)) {
           canvas.drawCircle(Offset(x, y), 1.5 + i % 3, p);
         } else {
-          canvas.drawLine(
-              Offset(x, y), Offset(x - 4, y + 13), p..strokeWidth = 1);
+          canvas.drawLine(Offset(x, y),
+              Offset(x - 3 - wind.clamp(0, 20), y + 13), p..strokeWidth = 1);
         }
       }
     } else {
@@ -489,7 +522,11 @@ class _WeatherPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_WeatherPainter old) =>
-      kind != old.kind || day != old.day || clock != old.clock;
+      kind != old.kind ||
+      day != old.day ||
+      clock != old.clock ||
+      wind != old.wind ||
+      rain != old.rain;
 }
 
 class _WeatherKeyDialog extends StatefulWidget {

@@ -17,19 +17,6 @@ class GlassSurface extends StatelessWidget {
   final double radius;
   @override
   Widget build(BuildContext context) {
-    if (AppStyle.isIos(context)) {
-      return SizedBox(
-          width: width,
-          child: Material(
-              color: AppStyle.surfaceOf(context),
-              clipBehavior: Clip.antiAlias,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(math.min(radius, 16)),
-                  side: MediaQuery.highContrastOf(context)
-                      ? BorderSide(color: AppStyle.mutedOf(context))
-                      : BorderSide.none),
-              child: Padding(padding: padding, child: child)));
-    }
     final dark = AppStyle.isDark(context);
     final opaque = MediaQuery.highContrastOf(context);
     final panel = Container(
@@ -43,14 +30,14 @@ class GlassSurface extends StatelessWidget {
                     ? [AppStyle.surfaceOf(context), AppStyle.surfaceOf(context)]
                     : dark
                         ? const [
-                            Color(0xE638383C),
-                            Color(0xD21C1C1E),
-                            Color(0xDB242428)
+                            Color(0xE02D3139),
+                            Color(0xDC171A21),
+                            Color(0xE0252931)
                           ]
                         : const [
-                            Color(0xEFFFFFFF),
-                            Color(0xCFFFFFFF),
-                            Color(0xDBF4FAF8)
+                            Color(0xEDFFFFFF),
+                            Color(0xDFF4F8FF),
+                            Color(0xE8F4FAF8)
                           ]),
             borderRadius: BorderRadius.circular(radius),
             border: Border.all(
@@ -84,7 +71,7 @@ class GlassSurface extends StatelessWidget {
                 ? panel
                 : BackdropFilter(
                     filter: ImageFilter.blur(
-                        sigmaX: 22, sigmaY: 22, tileMode: TileMode.clamp),
+                        sigmaX: 16, sigmaY: 16, tileMode: TileMode.clamp),
                     child: CustomPaint(
                         foregroundPainter:
                             _GlassReflection(radius: radius, dark: dark),
@@ -108,7 +95,7 @@ class _GlassReflection extends CustomPainter {
         rim,
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
+          ..strokeWidth = 1.25
           ..shader = LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
