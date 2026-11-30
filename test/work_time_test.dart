@@ -82,7 +82,7 @@ void main() {
       onDevice: () {},
     ))));
     await tester.pumpAndSettle();
-    expect(find.text('근무시간 확인이 필요해요'), findsOneWidget);
+    expect(find.text('예정 근무시간이 설정되지 않았어요'), findsOneWidget);
     expect(find.textContaining('시각 미확인', findRichText: true), findsNothing);
     await tester.ensureVisible(find.text('근무시간 다시 확인'));
     await tester.tap(find.text('근무시간 다시 확인'));

@@ -21,6 +21,8 @@ class CompletionPanel extends StatelessWidget {
       this.onCommunity,
       this.scheduled = false,
       this.serverHours = false,
+      this.recordedHours = false,
+      this.hoursMessage,
       this.onRefreshHours,
       this.activityStart,
       this.activityEnd,
@@ -35,6 +37,8 @@ class CompletionPanel extends StatelessWidget {
 
   /// A server status response alone does not prove a successful result save.
   final bool scheduled, serverHours;
+  final bool recordedHours;
+  final String? hoursMessage;
 
   @override
   Widget build(BuildContext context) => AppStyle.isIos(context)
@@ -135,7 +139,10 @@ class CompletionPanel extends StatelessWidget {
                                                     : 52) *
                                                 scale),
                                         if (serverHours) ...[
-                                          Text('서버 기준 근무시간',
+                                          Text(
+                                              recordedHours
+                                                  ? '서버 저장 근무시간'
+                                                  : '서버 기준 근무시간',
                                               style: TextStyle(
                                                   fontSize: 13,
                                                   color: AppStyle.mutedOf(
@@ -149,11 +156,12 @@ class CompletionPanel extends StatelessWidget {
                                                   ? '근무 시작 ${completionTime(start)}'
                                                   : end != null
                                                       ? '근무 종료 ${completionTime(end)}'
-                                                      : '근무시간 확인이 필요해요',
+                                                      : '예정 근무시간이 설정되지 않았어요',
                                               style: style),
                                           const SizedBox(height: 8),
                                           Text(
-                                              '서버에서 ${start == null && end == null ? '근무시간을' : start == null ? '시작 시간을' : '종료 시간을'} 받지 못했습니다. ${scheduled ? '근무기록에서 저장 상태를 확인해 주세요.' : '작업 결과는 저장되어 있습니다.'}',
+                                              hoursMessage ??
+                                                  '서버에서 ${start == null && end == null ? '근무시간을' : start == null ? '시작 시간을' : '종료 시간을'} 받지 못했습니다. ${scheduled ? '근무기록에서 저장 상태를 확인해 주세요.' : '작업 결과는 저장되어 있습니다.'}',
                                               style: TextStyle(
                                                   color:
                                                       AppStyle.mutedOf(context),
@@ -169,9 +177,11 @@ class CompletionPanel extends StatelessWidget {
                                           Text.rich(
                                               TextSpan(children: [
                                                 TextSpan(
-                                                    text: serverHours
-                                                        ? '정해진 근무시간은\n'
-                                                        : prefix),
+                                                    text: recordedHours
+                                                        ? '서버에 저장된 근무시간은\n'
+                                                        : serverHours
+                                                            ? '정해진 근무시간은\n'
+                                                            : prefix),
                                                 if (start != null)
                                                   TextSpan(
                                                       text:
@@ -318,11 +328,13 @@ class CompletionPanel extends StatelessWidget {
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
                                   Text(
-                                      serverHours
-                                          ? '서버 기준 근무시간'
-                                          : scheduled
-                                              ? '예정된 근무시간'
-                                              : '근무시간',
+                                      recordedHours
+                                          ? '서버 저장 근무시간'
+                                          : serverHours
+                                              ? '서버 기준 근무시간'
+                                              : scheduled
+                                                  ? '예정된 근무시간'
+                                                  : '근무시간',
                                       style: TextStyle(
                                           fontSize: 13,
                                           color: AppStyle.mutedOf(context))),
@@ -334,12 +346,12 @@ class CompletionPanel extends StatelessWidget {
                                             ? '근무 시작 ${completionTime(start!)}'
                                             : end != null
                                                 ? '근무 종료 ${completionTime(end!)}'
-                                                : '근무시간 확인이 필요해요',
+                                                : '예정 근무시간이 설정되지 않았어요',
                                         style: Theme.of(context)
                                             .textTheme
                                             .titleLarge),
                                     const SizedBox(height: 8),
-                                    Text(
+                                    Text(hoursMessage ??
                                         '서버에서 ${start == null && end == null ? '근무시간을' : start == null ? '시작 시간을' : '종료 시간을'} 받지 못했습니다. ${scheduled ? '근무기록에서 저장 상태를 확인해 주세요.' : '작업 결과는 저장되어 있습니다.'}'),
                                     if (onRefreshHours != null)
                                       TextButton(

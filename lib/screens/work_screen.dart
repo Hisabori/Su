@@ -1,5 +1,6 @@
 import '../services/device_check_journal.dart';
 import '../services/weather_service.dart';
+import '../services/server_work_hours_service.dart';
 import '../services/kiosk_result_sync.dart';
 import '../services/kiosk_sync_scope.dart';
 import '../widgets/glass_action_bar.dart';
@@ -125,6 +126,8 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
         }
       });
   Map<String, dynamic>? pendingRecord;
+  bool hoursLookupBusy = false;
+  String? hoursLookupMessage;
   DateTime? scheduleAnchor, plannedStart;
   bool enteringRest = false, promptPending = false, automaticEnd = false;
   DateTime? get stepSchedule =>
@@ -307,6 +310,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
             () => error = e is ApiFailure ? e.message : '작업 정보를 불러오지 못했습니다.');
       }
     } finally {
+      if (mounted && complete && !checkedOut) await recoverStoredWorkHours();
       if (mounted) {
         setState(() => loading = false);
         WidgetsBinding.instance.addPostFrameCallback((_) => openShortcut());
@@ -374,6 +378,49 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
     record.addAll(WorkHours.fromRecord(record)
         .fillMissing(WorkHours.forWork(work!, day))
         .snapshot);
+  }
+
+  Future<void> recoverStoredWorkHours() async {
+    final record = pendingRecord, userId = sessionUser;
+    if (hoursLookupBusy ||
+        record == null ||
+        userId == null ||
+        !complete ||
+        checkedOut ||
+        WorkHours.forDisplay(record).isComplete ||
+        ServerWorkHoursService.context(record, userId) == null) {
+      return;
+    }
+    hoursLookupBusy = true;
+    try {
+      final data = await ServerWorkHoursService(api).fetchFor(record, userId);
+      if (!mounted ||
+          sessionUser != userId ||
+          !identical(pendingRecord, record) ||
+          await api.tokens.userId() != userId) {
+        return;
+      }
+      setState(() {
+        hoursLookupMessage = data == null
+            ? '서버에 예정 근무시간이 없고, 이 결과와 일치하는 저장 시간을 찾지 못했습니다.'
+            : null;
+        if (data != null) record['server_recorded_hours'] = data;
+      });
+      if (data != null) {
+        try {
+          await logs.save(userId, record);
+        } catch (_) {
+          if (mounted) notice('근무시간은 확인했지만 기기 내 저장에 실패했습니다.');
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => hoursLookupMessage =
+            '예정 근무시간이 설정되지 않았습니다. 서버 저장 시간도 조회하지 못해 다시 확인이 필요합니다.');
+      }
+    } finally {
+      hoursLookupBusy = false;
+    }
   }
 
   Future<bool> restoreCompletion() async {
@@ -1060,6 +1107,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
         complete = true;
         awaitingSave = false;
       });
+      unawaited(recoverStoredWorkHours());
       try {
         await drafts.clear(id);
       } catch (_) {}
@@ -1226,11 +1274,13 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
       ]);
     }
     if (complete || workStatus != null) {
-      final hours = WorkHours.fromRecord(pendingRecord ?? {});
+      final hours = WorkHours.forDisplay(pendingRecord ?? {});
       return CompletionPanel(
         name: displayName,
         scheduled: !complete,
         serverHours: complete,
+        recordedHours: hours.recorded,
+        hoursMessage: hoursLookupMessage,
         onRefreshHours: loading || checkedOut ? null : load,
         start: complete ? hours.start : reentryStart,
         end: complete ? hours.end : reentryEnd,

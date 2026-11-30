@@ -4,6 +4,24 @@ import 'package:suho_angel/widgets/completion_panel.dart';
 import 'package:suho_angel/theme/app_style.dart';
 
 void main() {
+  testWidgets('stored actual hours have a distinct source label',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        theme: AppStyle.theme(),
+        home: Scaffold(
+            body: CompletionPanel(
+                name: '테스트',
+                start: DateTime(2026, 11, 30, 9),
+                end: DateTime(2026, 11, 30, 12),
+                recordedHours: true,
+                onHistory: () {},
+                onCheckout: () {},
+                onDevice: () {}))));
+    await tester.pumpAndSettle();
+    expect(find.text('서버 저장 근무시간'), findsOneWidget);
+    expect(find.text('근무시간 확인이 필요해요'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('iOS unconfirmed schedule never claims a successful result save',
       (tester) async {
     await tester.pumpWidget(MaterialApp(

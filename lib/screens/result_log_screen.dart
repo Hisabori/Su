@@ -120,6 +120,7 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
       ]));
   void detail(Map<String, dynamic> record) {
     final answers = answersOf(record);
+    final hours = WorkHours.forDisplay(record);
     showDialog<void>(
         context: context,
         builder: (dialog) => AlertDialog(
@@ -135,8 +136,9 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                        stat('근무 시작', stamp(record['scheduled_start_at'])),
-                        stat('근무 종료', stamp(record['scheduled_end_at'])),
+                        if (hours.recorded) const Text('서버 저장 근무시간'),
+                        stat('근무 시작', stamp(hours.start)),
+                        stat('근무 종료', stamp(hours.end)),
                         stat('앱 응답 시작', stamp(record['started_at'])),
                         stat('앱 응답 완료', stamp(record['ended_at'])),
                         Divider(),
@@ -191,6 +193,7 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
   }
 
   Widget recordCard(Map<String, dynamic> record) {
+    final hours = WorkHours.forDisplay(record);
     final sent = record['server_submitted'] == true;
     final receiptFailed = record['receipt_unverified'] == true;
     final request = record['request'] is Map ? record['request'] as Map : {};
@@ -245,9 +248,10 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                             style: const TextStyle(fontSize: 12)),
                       ],
                       Divider(height: 28),
-                      stat('근무 시작', stamp(record['scheduled_start_at'])),
-                      stat('근무 종료', stamp(record['scheduled_end_at'])),
-                      stat('근무 시간', WorkHours.fromRecord(record).durationLabel),
+                      if (hours.recorded) const Text('서버 저장 근무시간'),
+                      stat('근무 시작', stamp(hours.start)),
+                      stat('근무 종료', stamp(hours.end)),
+                      stat('근무 시간', hours.durationLabel),
                       stat(
                           '휴식',
                           request['rest_minutes'] == null
