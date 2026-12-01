@@ -20,6 +20,8 @@ class CompletionPanel extends StatelessWidget {
       required this.onCheckout,
       required this.onDevice,
       this.onCommunity,
+      this.onWeather,
+      this.onSettings,
       this.scheduled = false,
       this.serverHours = false,
       this.recordedHours = false,
@@ -33,7 +35,7 @@ class CompletionPanel extends StatelessWidget {
   final DateTime? start, end, activityStart, activityEnd;
   final VoidCallback onHistory;
   final VoidCallback? onRefreshHours;
-  final VoidCallback? onDevice, onCommunity;
+  final VoidCallback? onDevice, onCommunity, onWeather, onSettings;
   final String checkoutLabel;
   final VoidCallback? onCheckout;
 
@@ -92,6 +94,17 @@ class CompletionPanel extends StatelessWidget {
                                       children: [
                                         SizedBox(height: 20 * scale),
                                         Row(children: [
+                                          if (onWeather != null)
+                                            IconButton(
+                                                tooltip: '날씨',
+                                                onPressed: onWeather,
+                                                icon: const Icon(
+                                                    Icons.cloud_outlined)),
+                                          if (onSettings != null)
+                                            IconButton(
+                                                tooltip: '설정',
+                                                onPressed: onSettings,
+                                                icon: const Icon(Icons.tune)),
                                           if (onCommunity != null)
                                             IconButton(
                                                 tooltip: '커뮤니티',
@@ -429,6 +442,16 @@ class CompletionPanel extends StatelessWidget {
                             spacing: 12,
                             runSpacing: 4,
                             children: [
+                              if (onWeather != null)
+                                TextButton.icon(
+                                    onPressed: onWeather,
+                                    icon: const Icon(Icons.cloud_outlined),
+                                    label: const Text('날씨')),
+                              if (onSettings != null)
+                                TextButton.icon(
+                                    onPressed: onSettings,
+                                    icon: const Icon(Icons.tune),
+                                    label: const Text('설정')),
                               if (onDevice != null)
                                 TextButton.icon(
                                     onPressed: onDevice,

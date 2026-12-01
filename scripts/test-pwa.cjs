@@ -111,6 +111,11 @@ let debugPage;
  await page.getByRole('button',{name:'퇴근하기',exact:true}).waitFor();
  await page.getByText('수고하셨습니다.',{exact:false}).waitFor();
  if(process.env.PWA_SCREENSHOT_DIR) {await page.waitForTimeout(1000);await page.screenshot({path:require('node:path').join(process.env.PWA_SCREENSHOT_DIR,'work-complete.png')});}
+ await page.getByRole('button',{name:'날씨',exact:true}).click();
+ await page.getByText('오늘의 날씨',{exact:true}).first().waitFor();
+ await page.getByRole('button',{name:'Back',exact:true}).click();
+ await page.getByRole('button',{name:'설정',exact:true}).click();
+ await page.getByRole('button',{name:'설정 닫기',exact:true}).click();
  assert.equal(saves,1);
  const result=calls.find(c=>c.path.endsWith('/work_result'));
  assert.equal(result.body.start_time,'2026-11-15 09:15:00');assert.equal(result.body.end_time,'2026-11-15 09:15:00');
@@ -137,6 +142,16 @@ let debugPage;
  await page.getByRole('button',{name:'퇴근 완료',exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'로그인',exact:true}).count(),0);
  assert.equal(calls.filter(c=>c.path.endsWith('/logout')).length,1);
+ await page.getByRole('button',{name:'날씨',exact:true}).click();
+ await page.getByText('오늘의 날씨',{exact:true}).first().waitFor();
+ await page.getByRole('button',{name:'Back',exact:true}).click();
+ await page.getByRole('button',{name:'설정',exact:true}).click();
+ await page.getByRole('button',{name:'설정 닫기',exact:true}).click();
+ await page.getByRole('button',{name:'커뮤니티',exact:true}).click();
+ await page.getByText('퇴근으로 로그아웃됐습니다. 커뮤니티를 이용하려면 다시 로그인해 주세요.',{exact:true}).first().waitFor();
+ assert.equal(saves,1);
+ console.log('PASS completion and checkout retain weather/settings; signed-out community explains authentication without new work writes');
+
  await page.getByRole('button',{name:'근무기록 자세히 보기',exact:true}).click();
  await page.getByRole('group',{name:/서버 저장 완료/}).waitFor();
  assert.equal(await page.getByRole('button',{name:'결과 재전송'}).count(),0);

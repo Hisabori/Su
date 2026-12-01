@@ -1,3 +1,4 @@
+import '../widgets/weather_card.dart';
 import '../widgets/glass_notice_dialog.dart';
 import '../services/device_check_journal.dart';
 import '../services/weather_service.dart';
@@ -1310,7 +1311,9 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
             ? DateTime.tryParse('${pendingRecord?['ended_at'] ?? ''}')
             : null,
         onDevice: checkedOut || checkingOut ? null : showDevice,
-        onCommunity: checkedOut || checkingOut ? null : showCommunity,
+        onCommunity: checkingOut ? null : showCommunity,
+        onWeather: showWeather,
+        onSettings: showSettings,
         onHistory: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
@@ -1500,7 +1503,33 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
       restUntil == null &&
       (stepSchedule == null || !DateTime.now().isBefore(stepSchedule!));
 
+  Future<void> showWeather() async {
+    if (!mounted) return;
+    holdMedia();
+    await stopAudio();
+    if (!mounted) return;
+    try {
+      await Navigator.push<void>(
+          context,
+          MaterialPageRoute(
+              builder: (_) => Scaffold(
+                  appBar: AppBar(title: const Text('오늘의 날씨')),
+                  body: Center(
+                      child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 720),
+                          child: const SingleChildScrollView(
+                              padding: EdgeInsets.all(20),
+                              child: WeatherCard()))))));
+    } finally {
+      if (mounted) releaseMedia();
+    }
+  }
+
   Future<void> showCommunity() async {
+    if (checkedOut) {
+      notice('퇴근으로 로그아웃됐습니다. 커뮤니티를 이용하려면 다시 로그인해 주세요.');
+      return;
+    }
     holdMedia();
     await stopAudio();
     if (!mounted) return;
@@ -1704,7 +1733,10 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                                 Navigator.push(
                                     context,
                                     MaterialPageRoute<void>(
-                                        builder: (_) => ResultLogScreen()));
+                                        builder: (_) => ResultLogScreen(
+                                            readOnlyRecords: checkedOut
+                                                ? completedHistory
+                                                : null)));
                               }),
                           if (PasskeyService().enrolled)
                             ListTile(
@@ -1731,7 +1763,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                                       : accessError ?? '접속 기록 확인 필요'),
                               trailing: IconButton(
                                   tooltip: '접속 기록 다시 저장',
-                                  onPressed: accessRecording
+                                  onPressed: accessRecording || checkedOut
                                       ? null
                                       : () async {
                                           final saving = recordAccess();
