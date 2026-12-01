@@ -237,7 +237,7 @@ void main() {
     expect(calls, 0);
     await tester.tap(find.byTooltip('날씨 설정'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('서울'));
+    await tester.tap(find.descendant(of: find.byType(CupertinoActionSheet), matching: find.text('서울')));
     await tester.pumpAndSettle();
     expect(find.text('눈'), findsOneWidget);
     expect(store.values['suho_weather_city'], '서울');

@@ -23,6 +23,9 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
   final api = ApiService();
   final logs = WorkLogService();
   bool sending = false, showAll = false;
+  String recordQuery = '';
+  int statusFilter = 0;
+  final search = TextEditingController();
   @override
   void initState() {
     super.initState();
@@ -31,6 +34,7 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
 
   @override
   void dispose() {
+    search.dispose();
     api.close();
     super.dispose();
   }
@@ -298,7 +302,22 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
             }
             final visible = snapshot.data!
                 .where((r) =>
-                    showAll || isToday(r) || r['server_submitted'] != true)
+                    (showAll || isToday(r) || r['server_submitted'] != true) &&
+                    (statusFilter == 0 ||
+                        (statusFilter == 1
+                            ? r['server_submitted'] == true
+                            : r['server_submitted'] != true)) &&
+                    [
+                      r['work_name'],
+                      r['result_id'],
+                      r['ended_at'],
+                      r['started_at'],
+                      if (r['request'] is Map)
+                        (r['request'] as Map)['work_date']
+                    ]
+                        .join(' ')
+                        .toLowerCase()
+                        .contains(recordQuery.trim().toLowerCase()))
                 .toList();
             return Center(
                 child: ConstrainedBox(
@@ -320,6 +339,39 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                             selected: showAll,
                             onSelected: (_) => setState(() => showAll = true)),
                       ]),
+                      SizedBox(height: 14),
+                      TextField(
+                          controller: search,
+                          onChanged: (v) => setState(() => recordQuery = v),
+                          decoration: InputDecoration(
+                              labelText: '근무기록 검색',
+                              hintText: '근무명 · 날짜 · 결과 번호',
+                              prefixIcon: const Icon(Icons.search),
+                              suffixIcon: recordQuery.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: '기록 검색 지우기',
+                                      onPressed: () {
+                                        search.clear();
+                                        setState(() => recordQuery = '');
+                                      },
+                                      icon: const Icon(Icons.close)))),
+                      SizedBox(height: 12),
+                      Wrap(spacing: 8, runSpacing: 6, children: [
+                        for (final option in [
+                          (0, '모든 저장 상태'),
+                          (1, '저장 완료'),
+                          (2, '저장 확인 필요')
+                        ])
+                          ChoiceChip(
+                              label: Text(option.$2),
+                              selected: statusFilter == option.$1,
+                              onSelected: (_) =>
+                                  setState(() => statusFilter = option.$1)),
+                      ]),
+                      SizedBox(height: 12),
+                      Text('표시 중 ${visible.length}건',
+                          style: const TextStyle(fontWeight: FontWeight.w600)),
                       SizedBox(height: 14),
                       Text('이 기기에 저장된 기록입니다. 저장 미확인 기록은 날짜와 관계없이 표시합니다.',
                           style: TextStyle(color: AppStyle.mutedOf(context))),

@@ -371,6 +371,16 @@ class _WeatherCardState extends State<WeatherCard>
                                               color: Colors.white54)),
                                       child:
                                           Text(busy ? '날씨 확인 중…' : '현재 위치 날씨')),
+                                  Wrap(spacing: 6, children: [
+                                    for (final city in ['서울', '여주', '부산'])
+                                      TextButton(
+                                          onPressed: busy || !restored
+                                              ? null
+                                              : () => choose(city),
+                                          style: TextButton.styleFrom(
+                                              foregroundColor: Colors.white),
+                                          child: Text('$city 날씨'))
+                                  ]),
                                 ] else ...[
                                   Semantics(
                                       label:
@@ -424,6 +434,10 @@ class _WeatherCardState extends State<WeatherCard>
                                     Text('강수 ${w.rain.toStringAsFixed(1)}mm')
                                   ]),
                                   const SizedBox(height: 10),
+                                  Text(w.observationSummary,
+                                      style: const TextStyle(
+                                          fontSize: 13, height: 1.5)),
+                                  const SizedBox(height: 8),
                                   Text(
                                       '${w.staleAt(DateTime.now()) ? '이전 자료 · ' : ''}${_time(w.time.toLocal())} 기준 · 10분마다 갱신',
                                       style: const TextStyle(fontSize: 12)),

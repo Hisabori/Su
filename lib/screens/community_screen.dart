@@ -27,7 +27,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   bool loading = true, deleting = false, onlyMine = false, isAdmin = false;
   String query = '';
   CommunitySort sort = CommunitySort.newest;
-  bool onlyNotices = false, onlyPhotos = false;
+  bool onlyNotices = false, onlyPhotos = false, compactPosts = false;
   final search = TextEditingController();
   int loadGeneration = 0;
   List<Map<String, dynamic>> get visiblePosts => sortCommunityPosts(
@@ -301,6 +301,16 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                 onPressed: resetFilters, child: Text('필터 초기화'))
                         ]),
                         SizedBox(height: 12),
+                        Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                                onPressed: () => setState(
+                                    () => compactPosts = !compactPosts),
+                                icon: Icon(compactPosts
+                                    ? Icons.view_agenda_outlined
+                                    : Icons.view_list_outlined),
+                                label:
+                                    Text(compactPosts ? '자세히 보기' : '간단히 보기'))),
                         Text('정렬 · 불러온 글 기준',
                             style: TextStyle(
                                 fontSize: 12,
@@ -376,7 +386,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
                               semanticContainer: false,
                               margin: EdgeInsets.only(bottom: 16),
                               child: Padding(
-                                  padding: EdgeInsets.all(22),
+                                  padding:
+                                      EdgeInsets.all(compactPosts ? 16 : 22),
                                   child: Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
@@ -429,7 +440,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                                         height: 1.4)))),
                                         SizedBox(height: 10),
                                         Text('${post['body']}',
-                                            maxLines: 4,
+                                            maxLines: compactPosts ? 1 : 4,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                                 fontSize: 16, height: 1.7)),

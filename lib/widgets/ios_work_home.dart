@@ -1,3 +1,5 @@
+import '../models/work_hours.dart';
+import 'completion_panel.dart' show completionTime;
 import 'package:flutter/material.dart';
 import '../models/work_info.dart';
 import '../theme/app_style.dart';
@@ -86,15 +88,27 @@ class IosWorkHome extends StatelessWidget {
                                     ])),
                               ]),
                           const SizedBox(height: 20),
-                          if (info.startTime == null &&
+                          Wrap(spacing: 8, runSpacing: 6, children: [
+                            Chip(label: Text('체크리스트 ${info.steps.length}단계')),
+                            if (_hours.isComplete)
+                              Chip(label: Text(_hours.durationLabel)),
+                          ]),
+                          if (_hours.configured) ...[
+                            _detail(context, '근무 시작',
+                                completionTime(_hours.start!)),
+                            _detail(
+                                context, '근무 종료', completionTime(_hours.end!)),
+                          ],
+                          if (!_hours.configured &&
+                              info.startTime == null &&
                               info.endTime == null &&
                               info.workMinutes == null &&
                               info.restMinutes == null)
                             const Text('근무 시간 정보가 없습니다.')
                           else ...[
-                            if (info.startTime != null)
+                            if (!_hours.configured && info.startTime != null)
                               _detail(context, '시작 시간', info.startTime!),
-                            if (info.endTime != null)
+                            if (!_hours.configured && info.endTime != null)
                               _detail(context, '종료 시간', info.endTime!),
                             if (info.workMinutes != null)
                               _detail(context, '기준 작업', '${info.workMinutes}분'),
@@ -135,6 +149,8 @@ class IosWorkHome extends StatelessWidget {
                       onHistory),
                 ])),
               ])));
+  WorkHours get _hours => WorkHours.forDisplay(
+      {'work_name': info.name, 'started_at': DateTime.now().toIso8601String()});
   Widget _heading(BuildContext context, String text) => Padding(
       padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
       child: Semantics(

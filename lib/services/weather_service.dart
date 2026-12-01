@@ -39,6 +39,14 @@ class WeatherNow {
         WeatherKind.sleet => '비와 눈',
         WeatherKind.unknown => '강수 없음 · 하늘 미확인',
       };
+  String get observationSummary {
+    final feel = feelsLike;
+    if (feel != null && (feel - temperature).abs() >= 1) {
+      return '체감온도는 현재 기온보다 ${(feel - temperature).abs().round()}° ${feel < temperature ? '낮아요' : '높아요'}.';
+    }
+    return feel == null ? '체감온도 자료는 제공되지 않았어요.' : '체감온도와 실제 기온이 비슷해요.';
+  }
+
   bool staleAt(DateTime now) =>
       now.difference(time).inMinutes > (source == 'kma' ? 120 : 45);
   factory WeatherNow.fromJson(Map<String, dynamic> json) {

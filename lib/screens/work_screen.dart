@@ -1,3 +1,5 @@
+import 'package:flutter/cupertino.dart'
+    show showCupertinoDialog, CupertinoAlertDialog, CupertinoDialogAction;
 import '../widgets/weather_card.dart';
 import '../widgets/glass_notice_dialog.dart';
 import '../services/device_check_journal.dart';
@@ -1527,7 +1529,18 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
 
   Future<void> showCommunity() async {
     if (checkedOut) {
-      notice('퇴근으로 로그아웃됐습니다. 커뮤니티를 이용하려면 다시 로그인해 주세요.');
+      await showCupertinoDialog<void>(
+          context: context,
+          barrierDismissible: true,
+          builder: (dialog) => CupertinoAlertDialog(
+                  title: const Text('다시 로그인해 주세요'),
+                  content:
+                      const Text('퇴근으로 로그아웃됐습니다. 커뮤니티를 이용하려면 다시 로그인해 주세요.'),
+                  actions: [
+                    CupertinoDialogAction(
+                        onPressed: () => Navigator.pop(dialog),
+                        child: const Text('확인'))
+                  ]));
       return;
     }
     holdMedia();
