@@ -1,7 +1,7 @@
 name: suho_angel
 description: APK evidence based reconstruction of the Suhoangel Android app.
 publish_to: none
-version: 1.25.9+53
+version: 1.26.0+54
 environment:
   sdk: '>=3.5.0 <4.0.0'
 dependencies:
@@ -16,6 +16,7 @@ dependencies:
   flutter_tts: ^4.2.2
   youtube_player_iframe: ^5.2.2
   lottie: 3.8.2
+  cupertino_icons: 1.0.8
 dev_dependencies:
   flutter_test:
     sdk: flutter

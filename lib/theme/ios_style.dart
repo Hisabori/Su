@@ -21,6 +21,31 @@ abstract final class IosStyle {
         outlineVariant: line);
     return base.copyWith(
       extensions: const [BetaTheme(), IosTheme()],
+      platform: TargetPlatform.iOS,
+      pageTransitionsTheme: PageTransitionsTheme(builders: {
+        for (final platform in TargetPlatform.values)
+          platform: const CupertinoPageTransitionsBuilder(),
+      }),
+      textSelectionTheme: TextSelectionThemeData(
+          cursorColor: blue,
+          selectionColor: blue.withValues(alpha: .2),
+          selectionHandleColor: blue),
+      textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+              minimumSize: const Size(44, 44),
+              foregroundColor: blue,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12)),
+              textStyle:
+                  const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+              elevation: 0,
+              minimumSize: const Size(44, 50),
+              backgroundColor: blue,
+              foregroundColor: onBlue,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14)))),
       colorScheme: colors,
       splashFactory: NoSplash.splashFactory,
       highlightColor: blue.withValues(alpha: .08),
@@ -108,7 +133,14 @@ abstract final class IosStyle {
               height: 1.4,
               color: secondary)),
       inputDecorationTheme: base.inputDecorationTheme.copyWith(
-          fillColor: surface,
+          filled: true,
+          fillColor: dark ? const Color(0xFF2C2C2E) : const Color(0xFFEFEFF4),
+          border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none),
+          enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide.none),
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
           focusedBorder: OutlineInputBorder(

@@ -1,3 +1,5 @@
+import 'package:flutter/cupertino.dart';
+import '../theme/app_style.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -217,6 +219,36 @@ class _WeatherCardState extends State<WeatherCard>
     }
   }
 
+  Future<void> showIosWeatherOptions() async {
+    final choice = await showCupertinoModalPopup<String>(
+        context: context,
+        builder: (context) => CupertinoActionSheet(
+              title: const Text('날씨 설정'),
+              message: const Text('지역을 선택해 날씨를 확인하세요.'),
+              actions: [
+                if (service.provider != 'open-meteo')
+                  CupertinoActionSheetAction(
+                      onPressed: () => Navigator.pop(context, 'key'),
+                      child: const Text('날씨 API 키 설정')),
+                CupertinoActionSheetAction(
+                    onPressed: () => Navigator.pop(context, 'location'),
+                    child: const Text('현재 위치 사용')),
+                for (final city in cities.keys)
+                  CupertinoActionSheetAction(
+                      onPressed: () => Navigator.pop(context, city),
+                      child: Text(city)),
+                CupertinoActionSheetAction(
+                    isDestructiveAction: true,
+                    onPressed: () => Navigator.pop(context, 'off'),
+                    child: const Text('날씨 끄기')),
+              ],
+              cancelButton: CupertinoActionSheetAction(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('취소')),
+            ));
+    if (choice != null && mounted) await choose(choice);
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
@@ -282,29 +314,40 @@ class _WeatherCardState extends State<WeatherCard>
                                       child: Text(area ?? '오늘의 날씨',
                                           style: const TextStyle(
                                               fontWeight: FontWeight.w700))),
-                                  PopupMenuButton<String>(
-                                      tooltip: '날씨 설정',
-                                      enabled: !busy && restored,
-                                      icon: const Icon(Icons.more_horiz,
-                                          color: Colors.white),
-                                      onSelected: choose,
-                                      itemBuilder: (_) => [
-                                            if (service.provider !=
-                                                'open-meteo')
+                                  if (AppStyle.isIos(context))
+                                    IconButton(
+                                        tooltip: '날씨 설정',
+                                        onPressed: !busy && restored
+                                            ? showIosWeatherOptions
+                                            : null,
+                                        icon: const Icon(
+                                            CupertinoIcons.ellipsis_circle,
+                                            color: Colors.white,
+                                            size: 24))
+                                  else
+                                    PopupMenuButton<String>(
+                                        tooltip: '날씨 설정',
+                                        enabled: !busy && restored,
+                                        icon: const Icon(Icons.more_horiz,
+                                            color: Colors.white),
+                                        onSelected: choose,
+                                        itemBuilder: (_) => [
+                                              if (service.provider !=
+                                                  'open-meteo')
+                                                const PopupMenuItem(
+                                                    value: 'key',
+                                                    child: Text('날씨 API 키 설정')),
                                               const PopupMenuItem(
-                                                  value: 'key',
-                                                  child: Text('날씨 API 키 설정')),
-                                            const PopupMenuItem(
-                                                value: 'location',
-                                                child: Text('현재 위치 사용')),
-                                            for (final city in cities.keys)
-                                              PopupMenuItem(
-                                                  value: city,
-                                                  child: Text(city)),
-                                            const PopupMenuItem(
-                                                value: 'off',
-                                                child: Text('날씨 끄기')),
-                                          ]),
+                                                  value: 'location',
+                                                  child: Text('현재 위치 사용')),
+                                              for (final city in cities.keys)
+                                                PopupMenuItem(
+                                                    value: city,
+                                                    child: Text(city)),
+                                              const PopupMenuItem(
+                                                  value: 'off',
+                                                  child: Text('날씨 끄기')),
+                                            ]),
                                 ]),
                                 if (w == null) ...[
                                   const Text('하늘을 살피고,\n오늘을 시작해요.',

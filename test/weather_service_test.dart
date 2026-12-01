@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,6 +38,32 @@ class Store implements LocalStore {
 
 void main() {
   setUp(WeatherService.clearSessionKey);
+  testWidgets('modern weather settings use cancellable iOS action sheet',
+      (tester) async {
+    var calls = 0;
+    final service = WeatherService(client: MockClient((_) async {
+      calls++;
+      return http.Response('{}', 503);
+    }));
+    await tester.pumpWidget(MaterialApp(
+        theme: AppStyle.theme(),
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: WeatherCard(service: service, store: Store())))));
+    await tester.pumpAndSettle();
+    expect(Theme.of(tester.element(find.byType(WeatherCard))).platform,
+        TargetPlatform.iOS);
+    await tester.tap(find.byTooltip('날씨 설정'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CupertinoActionSheet), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CupertinoActionSheet), findsNothing);
+    expect(calls, 0);
+    await tester.pumpWidget(const SizedBox());
+    service.dispose();
+  });
+
   testWidgets('old observations show stale status without sky effects',
       (tester) async {
     final store = Store()..values['suho_weather_city'] = '서울';
