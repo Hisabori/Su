@@ -1,3 +1,4 @@
+import 'diagnostic_log.dart';
 import 'api_service.dart';
 import 'work_log_service.dart';
 
@@ -28,7 +29,10 @@ class ResultSubmissionService {
     }
     final key = '${logs.scope}/$userId/$id';
     final active = _inFlight[key];
-    if (active != null) return active;
+    if (active != null) {
+      DiagnosticLog.record('work_submit', 'duplicate_blocked');
+      return active;
+    }
     final pending = _send(userId, record);
     _inFlight[key] = pending;
     try {
@@ -46,11 +50,22 @@ class ResultSubmissionService {
     } on ReceiptReadFailure {
       throw ApiFailure('이 기록의 서버 저장 여부를 확인하지 못했습니다. 중복 전송을 막기 위해 전송을 중단했습니다.');
     }
-    if (confirmed != null) return SubmissionOutcome(confirmed.resultId, true);
+    if (confirmed != null) {
+      DiagnosticLog.record('work_submit', 'duplicate_blocked');
+      return SubmissionOutcome(confirmed.resultId, true);
+    }
     // Persist before the request; never automatically retry a write after a timeout.
     await logs.save(userId, record);
-    final resultId = await api
-        .submitWorkResult(Map<String, dynamic>.from(record['request'] as Map));
+    DiagnosticLog.record('work_submit', 'submission_started');
+    final int? resultId;
+    try {
+      resultId = await api.submitWorkResult(
+          Map<String, dynamic>.from(record['request'] as Map));
+      DiagnosticLog.record('work_submit', 'submission_ok');
+    } catch (_) {
+      DiagnosticLog.record('work_submit', 'submission_failed');
+      rethrow;
+    }
     final persisted = await logs.confirm(userId, record, resultId);
     return SubmissionOutcome(resultId, persisted);
   }

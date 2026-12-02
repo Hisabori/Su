@@ -6,6 +6,16 @@ function call(handler,body,headers={origin:'https://suho-angel.vercel.app'},meth
  handler({method,headers,body},response);return response;
 }
 const event={trace:'a'.repeat(32),area:'session',code:'save_failed'};
+test('collector assignment and result submission failures have distinct stages',()=>{
+ const logs=[],handler=createDiagnostics({log:e=>logs.push(e)});
+ assert.equal(call(handler,{...event,area:'device_query',code:'assignment_missing'}).statusCode,204);
+ assert.equal(call(handler,{...event,area:'work_submit',code:'submission_failed'}).statusCode,204);
+ assert.equal(logs[0].error_id,'QUERY-203');
+ assert.equal(logs[0].stage,'collector_assignment');
+ assert.equal(logs[1].error_id,'SUBMIT-202');
+ assert.equal(logs[1].severity,'error');
+ assert.equal(call(handler,{...event,token:'redacted'}).statusCode,400);
+});
 test('only fixed diagnostics are logged; no extra content can enter logs',()=>{
  const logs=[],handler=createDiagnostics({log:e=>logs.push(e),now:()=>100000});
  assert.equal(call(handler,event).statusCode,204);

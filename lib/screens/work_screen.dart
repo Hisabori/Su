@@ -1,5 +1,10 @@
+import 'diagnostic_log_screen.dart';
 import 'package:flutter/cupertino.dart'
-    show showCupertinoDialog, CupertinoAlertDialog, CupertinoDialogAction;
+    show
+        showCupertinoDialog,
+        CupertinoAlertDialog,
+        CupertinoDialogAction,
+        CupertinoPageRoute;
 import '../widgets/weather_card.dart';
 import '../widgets/glass_notice_dialog.dart';
 import '../services/device_check_journal.dart';
@@ -227,6 +232,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
     for (var attempt = 0; attempt < 3 && mounted; attempt++) {
       try {
         await access.recordOpen();
+        DiagnosticLog.record('access', 'access_recorded');
         if (mounted) {
           setState(() {
             accessRecorded = true;
@@ -238,6 +244,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
       } catch (e) {
         failure = e is ApiFailure ? e.message : '접속 기록 연결을 확인해 주세요. [ACC-203]';
         if (attempt < 2) {
+          DiagnosticLog.record('access', 'access_retry');
           await Future<void>.delayed(Duration(seconds: attempt + 1));
         }
       }
@@ -644,10 +651,12 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
     final partner = (device['company_device_name'] ?? '').toString().trim();
     final kiosk = (device['kiosk_id'] ?? '').toString().trim();
     if (partner.isEmpty || kiosk.isEmpty) {
+      DiagnosticLog.record('device_query', 'assignment_missing');
       throw ApiFailure(missingKioskAssignmentMessage);
     }
     final at = DateTime.now();
     try {
+      DiagnosticLog.record('device_query', 'query_started');
       final response = await api.kioskInfo(partner, kioskId: kiosk);
       final values = response['kiosks'];
       if (values is! List) throw ApiFailure('수거기 현황을 불러오지 못했습니다.');
@@ -658,6 +667,12 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
       if (matches.isEmpty) throw ApiFailure('배정된 수거기를 찾을 수 없습니다.');
       final data = matches.first;
       final raw = data['isAvailable'];
+      DiagnosticLog.record(
+          'device_query',
+          kioskHasUsableCapacity(data) &&
+                  (raw == true || raw == false || raw == 0 || raw == 1)
+              ? 'query_ok'
+              : 'response_invalid');
       return DeviceReading(
           assignedWorkIds: KioskSyncScope.assignedWorkIds(data, userId),
           userId: userId,
@@ -673,6 +688,11 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                   ? false
                   : null);
     } catch (e) {
+      DiagnosticLog.record(
+          'device_query',
+          e is ApiFailure && [401, 403].contains(e.code)
+              ? 'auth_failed'
+              : 'query_failed');
       return DeviceReading(
           userId: userId,
           partner: partner,
@@ -1787,7 +1807,18 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                                           if (sheet.mounted) updateSheet(() {});
                                         },
                                   icon: const Icon(Icons.refresh))),
-                          Text('수호천사 v1.24.2',
+                          ListTile(
+                              title: const Text('진단 기록'),
+                              subtitle: const Text('조회·접속·전송 상태 확인 및 복사'),
+                              onTap: () {
+                                Navigator.pop(sheet);
+                                Navigator.push(
+                                    context,
+                                    CupertinoPageRoute<void>(
+                                        builder: (_) =>
+                                            const DiagnosticLogScreen()));
+                              }),
+                          Text('수호천사 v1.28.0',
                               style: TextStyle(color: Colors.grey)),
                         ])))))).whenComplete(() {
       if (mounted) releaseMedia();
