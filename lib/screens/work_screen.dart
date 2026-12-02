@@ -643,7 +643,9 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
     final device = await api.tokens.device();
     final partner = (device['company_device_name'] ?? '').toString().trim();
     final kiosk = (device['kiosk_id'] ?? '').toString().trim();
-    if (partner.isEmpty || kiosk.isEmpty) return null;
+    if (partner.isEmpty || kiosk.isEmpty) {
+      throw ApiFailure(missingKioskAssignmentMessage);
+    }
     final at = DateTime.now();
     try {
       final response = await api.kioskInfo(partner, kioskId: kiosk);
@@ -805,8 +807,8 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
           }
         }
         return reading;
-      } catch (_) {
-        notice('기기 조회에 실패했습니다. 기존 점검 기록은 유지됩니다.');
+      } catch (e) {
+        notice(e is ApiFailure ? e.message : '기기 조회에 실패했습니다. 기존 점검 기록은 유지됩니다.');
         return null;
       } finally {
         _manualDeviceReads.remove(request);
@@ -830,7 +832,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
       final kiosk = (device['kiosk_id'] ?? '').toString().trim();
       if (!mounted) return;
       if (user == null || partner.isEmpty || kiosk.isEmpty || checkedOut) {
-        notice('로그인한 계정에 배정된 수거기가 없습니다.');
+        notice(missingKioskAssignmentMessage);
         return;
       }
       if (reading != null) {

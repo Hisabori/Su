@@ -117,6 +117,19 @@ const headers={'content-type':'application/json; charset=utf-8','access-control-
    }
    return;
   }
+  if (process.env.PWA_DEVICE_TEST_CASE==='missing-assignment') {
+   const flow=await fixture({assignment:{partner:'',kiosk:''}});
+   await flow.page.getByRole('button',{name:'예',exact:true}).click();
+   await flow.page.getByText('서버에 작업 결과를 저장했습니다.',{exact:true}).last().waitFor();
+   await flow.page.getByRole('button',{name:'기기 상태',exact:true}).click();
+   await flow.page.getByText('수거기가 배정되지 않았습니다. 관리자에게 기기 배정을 요청한 뒤 다시 로그인해 주세요.',{exact:true}).first().waitFor();
+   assert.equal(flow.state.kioskRequests.length,0);
+   assert.equal(flow.state.deletes,0);assert.equal(flow.state.saves.length,1);
+   assert.equal(await flow.page.getByText('0.0%',{exact:true}).count(),0);
+   await flow.context.close();
+   console.log('PASS unassigned worker receives actionable guidance; no kiosk query, guessed value or extra result write (mock only)');
+   return;
+  }
   if (!process.env.PWA_DEVICE_TEST_CASE || process.env.PWA_DEVICE_TEST_CASE==='checklist-gate') {
    const flow=await fixture();
    await flow.page.waitForTimeout(1500); // Let the existing initial background poll settle.

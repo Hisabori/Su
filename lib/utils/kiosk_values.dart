@@ -1,3 +1,6 @@
+const missingKioskAssignmentMessage =
+    '수거기가 배정되지 않았습니다. 관리자에게 기기 배정을 요청한 뒤 다시 로그인해 주세요.';
+
 /// The original clients use kioskId and kioskID. Keep identifiers case-sensitive.
 String kioskIdentity(Map<dynamic, dynamic> row) {
   String id(Object? value) =>
