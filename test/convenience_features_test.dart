@@ -29,7 +29,7 @@ void main() {
         ])));
     await tester.pumpAndSettle();
     expect(find.text('표시 중 2건'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '9191');
+    await tester.enterText(find.byType(EditableText), '9191');
     await tester.pumpAndSettle();
     expect(find.text('표시 중 1건'), findsOneWidget);
     await tester.tap(find.text('저장 완료'));

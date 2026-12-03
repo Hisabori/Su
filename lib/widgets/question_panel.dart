@@ -1,3 +1,4 @@
+import 'ios_controls.dart';
 import 'app_icon.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -110,7 +111,7 @@ class QuestionPanel extends StatelessWidget {
               String text, Color color, VoidCallback? callback) {
             final button = SizedBox(
                 height: answerHeight,
-                child: FilledButton(
+                child: AppButton.filled(
                     onPressed: callback,
                     style: FilledButton.styleFrom(
                         backgroundColor: color,
@@ -234,7 +235,7 @@ class QuestionPanel extends StatelessWidget {
                                     SizedBox(
                                         width: double.infinity,
                                         height: statusHeight,
-                                        child: OutlinedButton.icon(
+                                        child: AppButton.outlinedIcon(
                                             onPressed: speaking || media != null
                                                 ? null
                                                 : onSpeech,
@@ -257,7 +258,7 @@ class QuestionPanel extends StatelessWidget {
                                                         BorderRadius.circular(
                                                             15 * scale))),
                                             icon: media != null
-                                                ? Icon(Icons.ondemand_video,
+                                                ? AppSymbol(Icons.ondemand_video,
                                                     color: AppStyle.inkOf(context))
                                                 : Image.asset(speaking ? 'assets/images/Icon_speak.png' : 'assets/images/Icon_mic.png', width: 30 * scale, height: 30 * scale),
                                             label: Text(
@@ -320,7 +321,7 @@ class QuestionPanel extends StatelessWidget {
                                               ClipRRect(
                                                   borderRadius:
                                                       BorderRadius.circular(20),
-                                                  child: LinearProgressIndicator(
+                                                  child: AppProgressIndicator(
                                                       value: fraction,
                                                       minHeight: 18 * scale,
                                                       color: AppStyle.isBeta(

@@ -35,7 +35,7 @@ let debugPage;
   await page.getByRole('button',{name:'로그인',exact:true}).click();await page.getByText('오늘',{exact:true}).waitFor();
  }
  await page.goto(process.env.PWA_TEST_URL||'http://127.0.0.1:8765/');await ready();
- const checkbox=()=>page.getByRole('checkbox',{name:/자동 로그인/});
+ const checkbox=()=>page.getByRole('switch',{name:/자동 로그인/});
  await checkbox().waitFor();assert.equal(await checkbox().getAttribute('aria-checked'),'true');
  await login();assert.equal(logins,1);
  await reload();await page.getByText('오늘',{exact:true}).waitFor();assert.equal(logins,1);assert.equal(validations,1);

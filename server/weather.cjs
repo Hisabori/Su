@@ -51,7 +51,7 @@ function createWeather({key=process.env.KMA_SERVICE_KEY,fetcher=fetch,now=()=>ne
    if(!Array.isArray(items)||items.length>1000)throw new WeatherError('WX-RESPONSE');
    const matching=items.filter(x=>x.baseDate===date&&x.baseTime===time&&Number(x.nx)===g.nx&&Number(x.ny)===g.ny);
    if(method==='getUltraSrtNcst'){
-    const selected=matching.filter(x=>['T1H','WSD','RN1','PTY'].includes(x.category));
+    const selected=matching.filter(x=>['T1H','WSD','RN1','PTY','REH','VEC'].includes(x.category));
     const map=new Map(selected.map(x=>[x.category,x.obsrValue]));
     for(const category of ['T1H','WSD','RN1','PTY']){const v=map.get(category);if(v==null||String(v).trim()===''||!Number.isFinite(Number(v)))throw new WeatherError('WX-NO-DATA');}
     if(Number(map.get('T1H'))< -80||Number(map.get('T1H'))>60||Number(map.get('WSD'))<0||Number(map.get('RN1'))<0||![0,1,2,3,5,6,7].includes(Number(map.get('PTY'))))throw new WeatherError('WX-NO-DATA');
@@ -89,8 +89,9 @@ function createWeather({key=process.env.KMA_SERVICE_KEY,fetcher=fetch,now=()=>ne
     if(chosen&&['1','3','4'].includes(String(chosen.fcstValue))){code=({'1':0,'3':2,'4':3})[String(chosen.fcstValue)];skyTime=chosen.fcstDate+chosen.fcstTime;}
    }catch(e){if(e.code==='WX-AUTH')throw e;/* Keep genuine precipitation observation, sky unknown. */}
   }
+  const optional=(category,max)=>{const value=values.get(category);return Number.isFinite(value)&&value>=0&&value<=max?value:null;};
   const time=Date.parse(`${s.date.slice(0,4)}-${s.date.slice(4,6)}-${s.date.slice(6,8)}T${s.time.slice(0,2)}:00:00+09:00`)/1000;
-  return {source:'kma',sky_forecast_time:skyTime,current:{time,temperature_2m:t,apparent_temperature:null,wind_speed_10m:wind,precipitation:rain,weather_code:code,is_day:daylight(current,lat,lon)?1:0}};
+  return {source:'kma',sky_forecast_time:skyTime,current:{time,temperature_2m:t,apparent_temperature:null,relative_humidity_2m:optional('REH',100),wind_direction_10m:optional('VEC',360),wind_speed_10m:wind,precipitation:rain,weather_code:code,is_day:daylight(current,lat,lon)?1:0}};
  }
  async function get(lat,lon,sessionKey){
   if(sessionKey!==undefined&&(typeof sessionKey!=='string'||! /^[A-Za-z0-9+/=%_-]{20,400}$/.test(sessionKey)))throw new WeatherError('WX-KEY-FORMAT',400);

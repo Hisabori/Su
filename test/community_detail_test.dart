@@ -86,7 +86,7 @@ void main() {
     await tester.tap(find.text('좋아요 0'));
     await tester.pumpAndSettle();
     expect(find.text('좋아요 취소 1'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '응원합니다.');
+    await tester.enterText(find.byType(EditableText), '응원합니다.');
     await tester.ensureVisible(find.text('댓글 등록'));
     await tester.tap(find.text('댓글 등록'));
     await tester.pumpAndSettle();

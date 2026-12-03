@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,7 +27,7 @@ void main() {
             child: const AppMotion(success: true))));
     await tester.pumpAndSettle();
     expect(find.byType(Lottie), findsNothing);
-    expect(find.byIcon(Icons.check_circle_outline), findsOneWidget);
+    expect(find.byIcon(CupertinoIcons.checkmark_circle), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

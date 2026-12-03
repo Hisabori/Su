@@ -1,3 +1,4 @@
+import 'package:suho_angel/widgets/ios_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:suho_angel/widgets/feature_card.dart';
 import 'package:suho_angel/widgets/app_icon.dart';
@@ -65,7 +66,11 @@ void main() {
     expect(find.text('09:30'), findsOneWidget);
     expect(find.text('12:30'), findsOneWidget);
     expect(find.textContaining('서버 이름'), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+    expect(
+        tester
+            .widget<AppButton>(
+                find.byWidgetPredicate((w) => w is AppButton && w.kind == 0))
+            .onPressed,
         isNull);
   });
   testWidgets(

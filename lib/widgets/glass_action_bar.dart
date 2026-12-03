@@ -1,3 +1,4 @@
+import 'ios_controls.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_style.dart';
 import '../theme/glass_surface.dart';
@@ -38,7 +39,7 @@ class GlassActionBar extends StatelessWidget {
                           label: action.label,
                           onTap: action.onPressed,
                           excludeSemantics: true,
-                          child: TextButton(
+                          child: AppButton.plain(
                               onPressed: action.onPressed,
                               style: TextButton.styleFrom(
                                   minimumSize: const Size(48, 58),

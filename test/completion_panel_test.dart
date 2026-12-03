@@ -64,8 +64,12 @@ void main() {
               onDevice: () {},
             )))));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('퇴근하기'));
-    await tester.tap(find.text('퇴근하기'));
+    await tester.ensureVisible(find.text('밀어서 퇴근'));
+    final track = find.byKey(const ValueKey('checkout-slide-track'));
+    final rect = tester.getRect(track);
+    await tester.dragFrom(
+        Offset(rect.left + 30, rect.center.dy), Offset(rect.width - 64, 0));
+    await tester.pump();
     expect(checkout, isTrue);
     expect(tester.takeException(), isNull);
   });
@@ -89,7 +93,8 @@ void main() {
           onDevice: () {},
         ))));
     await tester.pumpAndSettle();
-    expect(tester.getBottomRight(find.text('퇴근하기')).dy, lessThanOrEqualTo(844));
+    expect(
+        tester.getBottomRight(find.text('밀어서 퇴근')).dy, lessThanOrEqualTo(844));
     expect(tester.getTopLeft(find.text('근무기록 자세히 보기')).dy, greaterThan(0));
     expect(tester.takeException(), isNull);
   });
@@ -111,7 +116,7 @@ void main() {
     expect(find.textContaining('서버 이름', findRichText: true), findsOneWidget);
     expect(find.textContaining('마무리할 예정', findRichText: true), findsOneWidget);
     expect(find.text('서버에 작업 결과를 저장했습니다.'), findsNothing);
-    await tester.ensureVisible(find.text('퇴근하기'));
+    await tester.ensureVisible(find.text('밀어서 퇴근'));
     expect(tester.takeException(), isNull);
   });
 
@@ -131,6 +136,7 @@ void main() {
       const Size(320, 568),
       const Size(844, 390)
     ]) {
+      await tester.pumpWidget(const SizedBox());
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       await tester.pumpWidget(MaterialApp(
@@ -146,8 +152,12 @@ void main() {
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('근무기록 자세히 보기'));
       await tester.tap(find.text('근무기록 자세히 보기'));
-      await tester.ensureVisible(find.text('퇴근하기'));
-      await tester.tap(find.text('퇴근하기'));
+      await tester.ensureVisible(find.text('밀어서 퇴근'));
+      final track = find.byKey(const ValueKey('checkout-slide-track'));
+      final rect = tester.getRect(track);
+      await tester.dragFrom(
+          Offset(rect.left + 30, rect.center.dy), Offset(rect.width - 64, 0));
+      await tester.pump();
       expect(tester.takeException(), isNull);
     }
     expect(history, 3);

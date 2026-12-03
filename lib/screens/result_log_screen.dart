@@ -1,3 +1,4 @@
+import '../widgets/ios_controls.dart';
 import '../widgets/app_activity_indicator.dart';
 import '../models/work_hours.dart';
 import '../services/diagnostic_log.dart';
@@ -55,15 +56,15 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
     }
     final confirm = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => AppAlertDialog(
                 title: Text('저장되지 않은 결과를 전송할까요?'),
                 content: Text(
                     '네트워크 오류로 응답만 받지 못한 경우에는 서버에 이미 저장돼 있을 수 있습니다. 서버 기록을 확인한 뒤 전송하세요.'),
                 actions: [
-                  TextButton(
+                  AppButton.plain(
                       onPressed: () => Navigator.pop(context, false),
                       child: Text('취소')),
-                  TextButton(
+                  AppButton.plain(
                       onPressed: () => Navigator.pop(context, true),
                       child: Text('전송'))
                 ]));
@@ -77,13 +78,13 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
       record['server_submitted'] = true;
       record['result_id'] = outcome.resultId;
       if (!outcome.persistedLocally && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        AppNotice.of(context).showSnackBar(
             SnackBar(content: Text('서버 저장 완료. 기기 내 기록 갱신에 실패했습니다.')));
       }
       if (mounted) setState(() => records = load());
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        AppNotice.of(context).showSnackBar(SnackBar(
             content: Text(e is ApiFailure ? e.message : '결과 저장을 확인하지 못했습니다.')));
       }
     } finally {
@@ -127,7 +128,7 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
     final hours = WorkHours.forDisplay(record);
     showDialog<void>(
         context: context,
-        builder: (dialog) => AlertDialog(
+        builder: (dialog) => AppAlertDialog(
               backgroundColor: (AppStyle.isBeta(context)
                   ? Colors.transparent
                   : Color(0xFFEDF1F6)),
@@ -164,7 +165,7 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                                         '${answer['answer_label'] ?? '답변 미확인'} · ${stamp(answer['ended_at'])}'),
                                     if (progressOf(answer) != null) ...[
                                       SizedBox(height: 8),
-                                      LinearProgressIndicator(
+                                      AppProgressIndicator(
                                           value: progressOf(answer),
                                           color: (AppStyle.isBeta(context)
                                               ? AppStyle.navy
@@ -176,7 +177,7 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                                   ])),
                       ]))),
               actions: [
-                TextButton(
+                AppButton.plain(
                     onPressed: () => Navigator.pop(dialog),
                     child: Text('확인했어요'))
               ],
@@ -231,7 +232,7 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                                   tooltip: '결과 재전송',
                                   onPressed:
                                       sending ? null : () => retry(record),
-                                  icon: Icon(Icons.cloud_upload)),
+                                  icon: AppSymbol(Icons.cloud_upload)),
                           ]),
                       SizedBox(height: 10),
                       Text(
@@ -266,7 +267,7 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                           style: TextStyle(fontWeight: FontWeight.w800)),
                       Align(
                           alignment: Alignment.centerRight,
-                          child: TextButton(
+                          child: AppButton.plain(
                               onPressed: () => detail(record),
                               child: Text('답변 기록 보기'))),
                     ]))));
@@ -276,7 +277,7 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
   Widget build(BuildContext context) => Scaffold(
       backgroundColor:
           (AppStyle.isBeta(context) ? Colors.transparent : Color(0xFFEDF1F6)),
-      appBar: AppBar(
+      appBar: AppNavigationBar(
           backgroundColor: (AppStyle.isBeta(context)
               ? Colors.transparent
               : Color(0xFFEDF1F6)),
@@ -290,7 +291,7 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                 Text('기록을 불러오지 못했습니다.'),
                 SelectableText('확인 번호: ${DiagnosticLog.traceId}',
                     style: TextStyle(fontSize: 12)),
-                TextButton(
+                AppButton.plain(
                     onPressed: () => setState(() => records = load()),
                     child: Text('다시 시도')),
               ]));
@@ -329,24 +330,24 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                             child: Text(
                                 '일부 손상된 기록을 제외하고 표시했습니다. 원본은 복구용으로 보존했습니다.')),
                       Row(children: [
-                        ChoiceChip(
+                        AppChoiceChip(
                             label: Text('오늘'),
                             selected: !showAll,
                             onSelected: (_) => setState(() => showAll = false)),
                         SizedBox(width: 12),
-                        ChoiceChip(
+                        AppChoiceChip(
                             label: Text('전체'),
                             selected: showAll,
                             onSelected: (_) => setState(() => showAll = true)),
                       ]),
                       SizedBox(height: 14),
-                      TextField(
+                      AppTextField(
                           controller: search,
                           onChanged: (v) => setState(() => recordQuery = v),
                           decoration: InputDecoration(
                               labelText: '근무기록 검색',
                               hintText: '근무명 · 날짜 · 결과 번호',
-                              prefixIcon: const Icon(Icons.search),
+                              prefixIcon: const AppSymbol(Icons.search),
                               suffixIcon: recordQuery.isEmpty
                                   ? null
                                   : IconButton(
@@ -355,7 +356,7 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                                         search.clear();
                                         setState(() => recordQuery = '');
                                       },
-                                      icon: const Icon(Icons.close)))),
+                                      icon: const AppSymbol(Icons.close)))),
                       SizedBox(height: 12),
                       Wrap(spacing: 8, runSpacing: 6, children: [
                         for (final option in [
@@ -363,7 +364,7 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                           (1, '저장 완료'),
                           (2, '저장 확인 필요')
                         ])
-                          ChoiceChip(
+                          AppChoiceChip(
                               label: Text(option.$2),
                               selected: statusFilter == option.$1,
                               onSelected: (_) =>

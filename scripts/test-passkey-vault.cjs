@@ -39,6 +39,35 @@ const path = require('node:path');
     assert.equal(await page.evaluate(() => suhoPasskeys.read('jwt_access_token')), 'updated-fake-token');
     console.log('PASS same-account token refresh; a different account cannot overwrite the vault');
     await page.evaluate(() => {
+      const native = navigator.credentials.get.bind(navigator.credentials);
+      window.__nativeGet = native;
+      Object.defineProperty(navigator.credentials, 'get', {configurable: true, value: async options => {
+        const result = await native(options);
+        await new Promise(resolve => window.__releaseAssertion = resolve);
+        return result;
+      }});
+      window.__pendingUnlock = suhoPasskeys.unlock();
+    });
+    await page.waitForFunction(() => !!window.__releaseAssertion);
+    assert.equal(await page.evaluate(async () => JSON.parse(await suhoPasskeys.unlock()).code), 'busy');
+    await page.evaluate(() => { suhoPasskeys.lock(); window.__releaseAssertion(); });
+    assert.equal(await page.evaluate(async () => JSON.parse(await window.__pendingUnlock).code), 'AbortError');
+    assert.equal(await page.evaluate(() => suhoPasskeys.read('jwt_access_token')), null);
+    await page.evaluate(() => Object.defineProperty(navigator.credentials, 'get', {configurable: true, value: window.__nativeGet}));
+    assert.equal(await page.evaluate(async () => JSON.parse(await suhoPasskeys.unlock()).ok), true);
+    const otherPage = await context.newPage();
+    await otherPage.route('http://localhost:8765/vault-test', route => route.fulfill({contentType:'text/html',body:'<title>Other vault window</title>'}));
+    await otherPage.goto('http://localhost:8765/vault-test');
+    await otherPage.evaluate(() => {
+      const key = 'suho.passkey.session.v1';
+      const saved = localStorage.getItem(key);
+      localStorage.removeItem(key); localStorage.setItem(key, saved);
+    });
+    await page.waitForFunction(() => suhoPasskeys.read('jwt_access_token') === null);
+    await otherPage.close();
+    assert.equal(await page.evaluate(async () => JSON.parse(await suhoPasskeys.unlock()).ok), true);
+    console.log('PASS duplicate requests are blocked; lock cancels late unlock; other-window vault changes lock memory');
+    await page.evaluate(() => {
       const v = JSON.parse(localStorage.getItem('suho.passkey.session.v1'));
       v.cipher = (v.cipher[0] === 'a' ? 'b' : 'a') + v.cipher.slice(1);
       localStorage.setItem('suho.passkey.session.v1', JSON.stringify(v));
@@ -60,5 +89,16 @@ const path = require('node:path');
     assert.equal(await page.evaluate(() => suhoPasskeys.isEnrolled()), false);
     assert.equal(await page.evaluate(() => suhoPasskeys.read('jwt_access_token')), null);
     console.log('PASS unsupported PRF never persists the session');
+    await page.evaluate(() => Object.defineProperty(navigator.credentials, 'create', {configurable:true, value:async()=>{throw new DOMException('private browser details', 'SecurityError');}}));
+    const security = await page.evaluate(async data => JSON.parse(await suhoPasskeys.enroll(JSON.stringify(data),'검증')),fake);
+    assert.equal(security.code,'SecurityError');
+    assert.equal(JSON.stringify(security).includes('private browser details'),false);
+    const ipPage = await context.newPage();
+    await ipPage.route('http://127.0.0.1:8765/vault-ip', route => route.fulfill({contentType:'text/html',body:'<title>Unsupported RP</title>'}));
+    await ipPage.goto('http://127.0.0.1:8765/vault-ip');await ipPage.addScriptTag({path:script});
+    assert.equal(await ipPage.evaluate(async()=>JSON.parse(await suhoPasskeys.status()).supported),false);
+    await ipPage.close();
+    console.log('PASS numeric DOMException codes preserve their names; IP origins cannot start unsupported registration');
+
   } finally { await browser.close(); }
 })().catch(error => {console.error(error); process.exit(1);});

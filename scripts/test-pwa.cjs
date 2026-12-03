@@ -23,7 +23,13 @@ let debugPage;
    }
   }});
  });
- const errors=[], calls=[];let saves=0, checkedOut=false;
+ const errors=[], calls=[];let saves=0, checkedOut=false, busCalls=0;
+ await context.grantPermissions(['geolocation']);
+ await context.setGeolocation({latitude:36.35,longitude:127.38});
+ await context.route('**/api/bus?**', route => {
+  busCalls++;const stops=new URL(route.request().url()).searchParams.get('mode')==='stops';
+  return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({source:'tago',fetchedAt:new Date().toISOString(),items:stops?[{name:'검증 정류장',number:'1',nodeId:'DJB1',cityCode:'25'}]:[{route:'10',type:'일반',seconds:120,stopsAway:2}]})});
+ });
  await context.route('https://suho-angel.vercel.app/api/community',route=>route.fulfill({status:503,headers:{'access-control-allow-origin':'*'},body:'unavailable in this fixture'}));
  await context.route('https://api-suho1004.innaim.com/**',async route=>{
   const req=route.request();const path=new URL(req.url()).pathname;
@@ -42,6 +48,17 @@ let debugPage;
  });
  const page=await context.newPage();await page.clock.setFixedTime(new Date('2026-11-14T23:59:50Z'));debugPage=page;page.on('pageerror',e=>errors.push(e.message));
  async function ready(){await page.locator('flutter-view').waitFor({timeout:60000});await page.evaluate(()=>document.querySelector('flt-semantics-placeholder')?.click());}
+ async function checkBus(){
+  const before=busCalls;
+  await page.getByRole('button',{name:'주변 버스 도착정보',exact:true}).click();
+  await page.getByText('출근 전·퇴근 후에도 이용할 수 있어요.',{exact:true}).waitFor();
+  assert.equal(busCalls,before);
+  await page.getByRole('button',{name:'내 주변 정류장 찾기',exact:true}).click();
+  await page.getByRole('button',{name:/검증 정류장 · 1/}).click();
+  await page.getByText(/약 2분/).first().waitFor();
+  assert.equal(busCalls,before+2);
+  await page.getByRole('button',{name:'Back',exact:true}).last().click();
+ }
  await page.goto(process.env.PWA_TEST_URL || 'http://127.0.0.1:8765/');await ready();
  if(process.env.PWA_SCREENSHOT_DIR)await page.screenshot({path:require('node:path').join(process.env.PWA_SCREENSHOT_DIR,'ios-login.png'),fullPage:true});
  await page.getByRole('button',{name:'레거시 모드 켜기',exact:true}).waitFor();
@@ -108,12 +125,13 @@ let debugPage;
  console.log('PASS refresh restores draft, voice and beta choice; style toggle preserves step; replay works');
  await page.getByRole('button',{name:'예',exact:true}).click();
  await page.getByText('서버에 작업 결과를 저장했습니다.',{exact:true}).last().waitFor();
- await page.getByRole('button',{name:'퇴근하기',exact:true}).waitFor();
+ await page.getByRole('button',{name:'밀어서 퇴근',exact:true}).waitFor();
  await page.getByText('수고하셨습니다.',{exact:false}).waitFor();
  if(process.env.PWA_SCREENSHOT_DIR) {await page.waitForTimeout(1000);await page.screenshot({path:require('node:path').join(process.env.PWA_SCREENSHOT_DIR,'work-complete.png')});}
  await page.getByRole('button',{name:'날씨',exact:true}).click();
  await page.getByText('오늘의 날씨',{exact:true}).first().waitFor();
- await page.getByRole('button',{name:'Back',exact:true}).click();
+ await checkBus();
+ await page.getByRole('button',{name:'Back',exact:true}).last().click();
  await page.getByRole('button',{name:'설정',exact:true}).click();
  await page.getByRole('button',{name:'설정 닫기',exact:true}).click();
  assert.equal(saves,1);
@@ -138,13 +156,22 @@ let debugPage;
  assert.equal(saves,1);
  assert.equal(calls.filter(c=>c.path.endsWith('/logout')).length,0);
  console.log('PASS reload preserves confirmed completion without restart or automatic logout');
- await page.getByRole('button',{name:'퇴근하기',exact:true}).click();
+ // This suite enables browser accessibility semantics. Exercise the explicit
+ // confirmation route; raw horizontal gestures are covered by widget tests.
+ await page.getByRole('button',{name:'밀어서 퇴근',exact:true}).click();
+ await page.getByText('퇴근할까요?',{exact:true}).waitFor();
+ assert.equal(calls.filter(c=>c.path.endsWith('/logout')).length,0);
+ await page.getByRole('button',{name:'취소',exact:true}).click();
+ assert.equal(calls.filter(c=>c.path.endsWith('/logout')).length,0);
+ await page.getByRole('button',{name:'밀기 어려우면 눌러서 확인',exact:true}).click();
+ await page.getByRole('button',{name:'퇴근 확인',exact:true}).click();
  await page.getByRole('button',{name:'퇴근 완료',exact:true}).waitFor();
  assert.equal(await page.getByRole('button',{name:'로그인',exact:true}).count(),0);
  assert.equal(calls.filter(c=>c.path.endsWith('/logout')).length,1);
  await page.getByRole('button',{name:'날씨',exact:true}).click();
  await page.getByText('오늘의 날씨',{exact:true}).first().waitFor();
- await page.getByRole('button',{name:'Back',exact:true}).click();
+ await checkBus();
+ await page.getByRole('button',{name:'Back',exact:true}).last().click();
  await page.getByRole('button',{name:'설정',exact:true}).click();
  await page.getByRole('button',{name:'설정 닫기',exact:true}).click();
  await page.getByRole('button',{name:'커뮤니티',exact:true}).click();

@@ -1,3 +1,4 @@
+import '../widgets/ios_controls.dart';
 import '../widgets/app_activity_indicator.dart';
 import 'package:flutter/cupertino.dart' show CupertinoSlidingSegmentedControl;
 import '../services/api_service.dart';
@@ -80,7 +81,7 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
       await load();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        AppNotice.of(context).showSnackBar(const SnackBar(
             content: Text('기기를 조회하지 못했습니다. 연결을 확인한 뒤 다시 시도해 주세요.')));
       }
     } finally {
@@ -103,7 +104,7 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        AppNotice.of(context).showSnackBar(SnackBar(
             content: Text(
                 e is ApiFailure ? e.message : '이전 기록을 불러오지 못했습니다. [DVC-201]')));
       }
@@ -123,7 +124,7 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
     final visible = devicePeriodReadings(records, now: now, week: week);
     final latest = records.isEmpty ? null : records.last;
     return Scaffold(
-        appBar: AppBar(title: Text('수거기 적재율 기록'), actions: [
+        appBar: AppNavigationBar(title: Text('수거기 적재율 기록'), actions: [
           IconButton(
               tooltip: '지금 기기 조회',
               onPressed: refreshing || widget.monitor.fetching ? null : refresh,
@@ -132,7 +133,7 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
                       width: 22,
                       height: 22,
                       child: AppActivityIndicator(semanticsLabel: '기기 조회 중'))
-                  : const Icon(Icons.refresh))
+                  : const AppSymbol(Icons.refresh))
         ]),
         body: loading && AppStyle.isBeta(context)
             ? const LoadingSkeleton(
@@ -140,7 +141,7 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
             : Center(
                 child: ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: 800),
-                    child: RefreshIndicator(
+                    child: RefreshIndicator.adaptive(
                         onRefresh: refresh,
                         child: ListView(
                             physics: const AlwaysScrollableScrollPhysics(),
@@ -196,13 +197,13 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
                                             }))
                               else
                                 Row(children: [
-                                  ChoiceChip(
+                                  AppChoiceChip(
                                       label: Text('오늘'),
                                       selected: !week,
                                       onSelected: (_) =>
                                           setState(() => week = false)),
                                   SizedBox(width: 10),
-                                  ChoiceChip(
+                                  AppChoiceChip(
                                       label: Text('7일'),
                                       selected: week,
                                       onSelected: (_) =>
@@ -214,9 +215,9 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
                               if (error != null)
                                 Padding(
                                     padding: const EdgeInsets.only(bottom: 12),
-                                    child: TextButton.icon(
+                                    child: AppButton.plainIcon(
                                         onPressed: load,
-                                        icon: const Icon(Icons.refresh),
+                                        icon: const AppSymbol(Icons.refresh),
                                         label: Text('$error 다시 불러오기'))),
                               GlassCard(
                                   semanticContainer: false,
@@ -329,9 +330,9 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
                                   style: TextStyle(fontSize: 12, height: 1.6)),
                               SizedBox(height: 16),
                               if (widget.monitor.history.hasMore)
-                                OutlinedButton.icon(
+                                AppButton.outlinedIcon(
                                     onPressed: loadingMore ? null : loadOlder,
-                                    icon: const Icon(Icons.history),
+                                    icon: const AppSymbol(Icons.history),
                                     label: Text(loadingMore
                                         ? '이전 서버 기록을 불러오는 중…'
                                         : '이전 서버 기록 불러오기')),

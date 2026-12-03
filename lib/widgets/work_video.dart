@@ -1,3 +1,4 @@
+import 'ios_controls.dart';
 import 'app_activity_indicator.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -179,9 +180,9 @@ class _WorkVideoState extends State<WorkVideo> with WidgetsBindingObserver {
           child: Column(children: [
             Text(error!, textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            OutlinedButton.icon(
+            AppButton.outlinedIcon(
                 onPressed: retrying ? null : retry,
-                icon: const Icon(Icons.refresh),
+                icon: const AppSymbol(Icons.refresh),
                 label: const Text('영상 다시 불러오기')),
           ]));
     }
@@ -212,14 +213,14 @@ class _WorkVideoState extends State<WorkVideo> with WidgetsBindingObserver {
                     }
                   } catch (_) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      AppNotice.of(context).showSnackBar(const SnackBar(
                           content: Text('재생을 시작하지 못했습니다. 다시 눌러 주세요.')));
                     }
                   }
                   if (mounted) setState(() {});
                 },
-          icon:
-              Icon(controller.value.isPlaying ? Icons.pause : Icons.play_arrow))
+          icon: AppSymbol(
+              controller.value.isPlaying ? Icons.pause : Icons.play_arrow))
     ]);
   }
 }

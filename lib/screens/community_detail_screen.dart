@@ -1,3 +1,4 @@
+import '../widgets/ios_controls.dart';
 import '../theme/app_style.dart';
 import '../widgets/loading_skeleton.dart';
 import '../widgets/app_icon.dart';
@@ -93,8 +94,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
       return true;
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(message(e))));
+        AppNotice.of(context).showSnackBar(SnackBar(content: Text(message(e))));
       }
       return false;
     } finally {
@@ -130,7 +130,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
     final key = GlobalKey<FormState>();
     final value = await showDialog<String>(
         context: context,
-        builder: (d) => AlertDialog(
+        builder: (d) => AppAlertDialog(
                 title: const Text('댓글 수정'),
                 content: Form(
                     key: key,
@@ -145,10 +145,10 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                         decoration:
                             const InputDecoration(labelText: '수정할 댓글'))),
                 actions: [
-                  TextButton(
+                  AppButton.plain(
                       onPressed: () => Navigator.pop(d),
                       child: const Text('취소')),
-                  FilledButton(
+                  AppButton.filled(
                       onPressed: () {
                         if (key.currentState!.validate()) {
                           Navigator.pop(d, input.text.trim());
@@ -173,9 +173,9 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
     final reason = await showDialog<String>(
         context: context,
         builder: (d) => StatefulBuilder(
-            builder: (d, update) => AlertDialog(
+            builder: (d, update) => AppAlertDialog(
                     title: const Text('글 신고'),
-                    content: TextField(
+                    content: AppTextField(
                         controller: input,
                         maxLength: 500,
                         minLines: 2,
@@ -183,10 +183,10 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                         decoration: InputDecoration(
                             labelText: '신고 사유', errorText: validation)),
                     actions: [
-                      TextButton(
+                      AppButton.plain(
                           onPressed: () => Navigator.pop(d),
                           child: const Text('취소')),
-                      FilledButton(
+                      AppButton.filled(
                           onPressed: () {
                             if (input.text.trim().isEmpty) {
                               update(() => validation = '신고 사유를 입력해 주세요.');
@@ -201,7 +201,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
     input.dispose();
     if (!mounted || reason == null || reason.isEmpty) return;
     if (await act('report', {'reason': reason}) && mounted) {
-      ScaffoldMessenger.of(context)
+      AppNotice.of(context)
           .showSnackBar(const SnackBar(content: Text('신고를 접수했습니다.')));
     }
   }
@@ -223,11 +223,11 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('이야기'), actions: [
+      appBar: AppNavigationBar(title: const Text('이야기'), actions: [
         IconButton(
             tooltip: '이야기 새로고침',
             onPressed: loading || busy ? null : load,
-            icon: const Icon(Icons.refresh))
+            icon: const AppSymbol(Icons.refresh))
       ]),
       body: Center(
           child: ConstrainedBox(
@@ -235,7 +235,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
               child: ListView(padding: const EdgeInsets.all(24), children: [
                 if (error != null) ...[
                   Text(error!),
-                  TextButton(
+                  AppButton.plain(
                       onPressed: loading ? null : load,
                       child: const Text('다시 시도'))
                 ],
@@ -246,7 +246,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                         layout: SkeletonLayout.detail,
                         scrollable: false)
                   else
-                    const LinearProgressIndicator(),
+                    const AppProgressIndicator(),
                 if (post != null) ...[
                   if (post!['pinned'] == true) const Chip(label: Text('공지')),
                   if (post!['hidden'] == true) const Text('관리자가 숨긴 글입니다.'),
@@ -265,29 +265,29 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                   photo(post!['image']),
                   Wrap(spacing: 12, runSpacing: 8, children: [
                     if (post!['mine'] == true)
-                      TextButton(
+                      AppButton.plain(
                           onPressed: busy ? null : editPost,
                           child: const Text('내 글 수정')),
-                    OutlinedButton.icon(
+                    AppButton.outlinedIcon(
                         onPressed: busy || loading
                             ? null
                             : () => act('like', {'liked': !liked}),
-                        icon: Icon(
+                        icon: AppSymbol(
                             liked ? Icons.favorite : Icons.favorite_border),
                         label: Text(
                             '${liked ? '좋아요 취소' : '좋아요'} $likes${likesMore ? '+' : ''}')),
-                    TextButton(
+                    AppButton.plain(
                         onPressed: busy ? null : report,
                         child: const Text('신고하기')),
                     if (admin) ...[
-                      TextButton(
+                      AppButton.plain(
                           onPressed: busy
                               ? null
                               : () => act(
                                   'pin', {'enabled': post!['pinned'] != true}),
                           child: Text(
                               post!['pinned'] == true ? '공지 해제' : '공지로 등록')),
-                      TextButton(
+                      AppButton.plain(
                           onPressed: busy
                               ? null
                               : () => act(
@@ -301,7 +301,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                       style:
                           TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 12),
-                  TextField(
+                  AppTextField(
                       controller: text,
                       enabled: !busy,
                       maxLength: 500,
@@ -311,7 +311,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                           labelText: '댓글 내용', hintText: '따뜻한 한마디를 남겨보세요.')),
                   Align(
                       alignment: Alignment.centerRight,
-                      child: FilledButton(
+                      child: AppButton.filled(
                           onPressed: busy ? null : submitComment,
                           child: Text(busy ? '처리 중…' : '댓글 등록'))),
                   const SizedBox(height: 20),
@@ -343,8 +343,8 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                                               ? null
                                               : () => act('comment_delete',
                                                   {'commentId': c['id']}),
-                                          icon:
-                                              const Icon(Icons.delete_outline))
+                                          icon: const AppSymbol(
+                                              Icons.delete_outline))
                                   ]),
                                   Text('${c['body']}',
                                       style: const TextStyle(height: 1.6)),
@@ -353,7 +353,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                                         style: TextStyle(fontSize: 12)),
                                 ]))),
                   if (cursor != null)
-                    TextButton(
+                    AppButton.plain(
                         onPressed:
                             loading || busy ? null : () => load(more: true),
                         child: const Text('이전 댓글 더 보기')),
@@ -423,18 +423,18 @@ class _CommunityReportsScreenState extends State<CommunityReportsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(title: const Text('신고 관리'), actions: [
+      appBar: AppNavigationBar(title: const Text('신고 관리'), actions: [
         IconButton(
             tooltip: '신고 새로고침',
             onPressed: loading ? null : load,
-            icon: const Icon(Icons.refresh))
+            icon: const AppSymbol(Icons.refresh))
       ]),
       body: ListView(padding: const EdgeInsets.all(24), children: [
         if (loading)
           if (rows.isEmpty && AppStyle.isBeta(context))
             const LoadingSkeleton(label: '신고 내역을 확인하고 있어요.', scrollable: false)
           else
-            const LinearProgressIndicator(),
+            const AppProgressIndicator(),
         if (error != null) Text(error!),
         if (rows.isEmpty && !loading && error == null)
           const Text('접수된 신고가 없습니다.'),
@@ -451,7 +451,7 @@ class _CommunityReportsScreenState extends State<CommunityReportsScreen> {
                         const SizedBox(height: 12),
                         Text('${r['reason']}'),
                         Wrap(spacing: 12, children: [
-                          TextButton(
+                          AppButton.plain(
                               onPressed: () => Navigator.push(
                                   context,
                                   MaterialPageRoute<void>(
@@ -459,7 +459,7 @@ class _CommunityReportsScreenState extends State<CommunityReportsScreen> {
                                           service: widget.service,
                                           id: r['postId'] as String))),
                               child: const Text('신고된 글 보기')),
-                          TextButton(
+                          AppButton.plain(
                               onPressed: loading
                                   ? null
                                   : () => resolve(r['key'] as String),
@@ -467,7 +467,7 @@ class _CommunityReportsScreenState extends State<CommunityReportsScreen> {
                         ]),
                       ]))),
         if (cursor != null)
-          TextButton(
+          AppButton.plain(
               onPressed: loading ? null : () => load(more: true),
               child: const Text('신고 더 보기')),
       ]));

@@ -1,3 +1,4 @@
+import 'ios_controls.dart';
 import 'app_icon.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_style.dart';
@@ -97,7 +98,7 @@ class KioskStatusDialog extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(20),
                                   child: ExcludeSemantics(
                                       excluding: ratio == null,
-                                      child: LinearProgressIndicator(
+                                      child: AppProgressIndicator(
                                           value: (ratio ?? 0).clamp(0.0, 1.0),
                                           minHeight: 22 * scale,
                                           backgroundColor: Color(0xFFE5E5E8),
@@ -117,14 +118,14 @@ class KioskStatusDialog extends StatelessWidget {
                                       fontSize: 20 * scale)),
                             ])),
                         if (onHistory != null)
-                          TextButton.icon(
+                          AppButton.plainIcon(
                               onPressed: onHistory,
                               icon: AppIcon(AppIconKind.chart),
                               label: Text('기록과 그래프 보기')),
                         SizedBox(height: 36 * scale),
                         SizedBox(
                             height: 68 * scale,
-                            child: OutlinedButton(
+                            child: AppButton.outlined(
                                 onPressed: () => Navigator.pop(context),
                                 style: OutlinedButton.styleFrom(
                                     foregroundColor: AppStyle.inkOf(context),

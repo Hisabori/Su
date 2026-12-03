@@ -1,3 +1,5 @@
+import 'ios_controls.dart';
+import 'slide_to_checkout.dart';
 import 'app_motion.dart';
 import 'app_icon.dart';
 import 'dart:math' as math;
@@ -98,13 +100,14 @@ class CompletionPanel extends StatelessWidget {
                                             IconButton(
                                                 tooltip: '날씨',
                                                 onPressed: onWeather,
-                                                icon: const Icon(
+                                                icon: const AppSymbol(
                                                     Icons.cloud_outlined)),
                                           if (onSettings != null)
                                             IconButton(
                                                 tooltip: '설정',
                                                 onPressed: onSettings,
-                                                icon: const Icon(Icons.tune)),
+                                                icon: const AppSymbol(
+                                                    Icons.tune)),
                                           if (onCommunity != null)
                                             IconButton(
                                                 tooltip: '커뮤니티',
@@ -187,7 +190,7 @@ class CompletionPanel extends StatelessWidget {
                                           if (onRefreshHours != null)
                                             Align(
                                                 alignment: Alignment.centerLeft,
-                                                child: TextButton(
+                                                child: AppButton.plain(
                                                     onPressed: onRefreshHours,
                                                     child: const Text(
                                                         '근무시간 다시 확인'))),
@@ -270,11 +273,11 @@ class CompletionPanel extends StatelessWidget {
                                         ConstrainedBox(
                                             constraints: BoxConstraints(
                                                 minHeight: 65 * scale),
-                                            child: FilledButton(
+                                            child: AppButton.filled(
                                                 onPressed: onHistory,
                                                 style: FilledButton.styleFrom(
-                                                    backgroundColor: (AppStyle
-                                                            .isBeta(context)
+                                                    backgroundColor: (AppStyle.isBeta(
+                                                            context)
                                                         ? AppStyle.navy
                                                         : Color(0xFF104B83)),
                                                     foregroundColor:
@@ -294,25 +297,9 @@ class CompletionPanel extends StatelessWidget {
                                         ConstrainedBox(
                                             constraints: BoxConstraints(
                                                 minHeight: 65 * scale),
-                                            child: OutlinedButton(
-                                                onPressed: onCheckout,
-                                                style: OutlinedButton.styleFrom(
-                                                    backgroundColor: AppStyle.surfaceOf(
-                                                        context),
-                                                    foregroundColor:
-                                                        AppStyle.inkOf(context),
-                                                    side: BorderSide(
-                                                        color: AppStyle.isBeta(context)
-                                                            ? AppStyle.lineOf(
-                                                                context)
-                                                            : Color(
-                                                                0xFF96999D)),
-                                                    shape: RoundedRectangleBorder(
-                                                        borderRadius:
-                                                            BorderRadius.circular(
-                                                                26 * scale))),
-                                                child: Text(checkoutLabel,
-                                                    style: TextStyle(fontFamily: 'NanumGothic', fontSize: 23 * scale, fontWeight: FontWeight.w800)))),
+                                            child: SlideToCheckout(
+                                                onCheckout: onCheckout,
+                                                status: checkoutLabel)),
                                         SizedBox(height: 40 * scale),
                                       ])))))));
         });
@@ -328,7 +315,7 @@ class CompletionPanel extends StatelessWidget {
                         Align(
                             alignment: Alignment.centerLeft,
                             child: scheduled
-                                ? Icon(
+                                ? AppSymbol(
                                     scheduled
                                         ? Icons.schedule
                                         : Icons.check_circle_outline,
@@ -377,7 +364,7 @@ class CompletionPanel extends StatelessWidget {
                                     Text(hoursMessage ??
                                         '서버에서 ${start == null && end == null ? '근무시간을' : start == null ? '시작 시간을' : '종료 시간을'} 받지 못했습니다. ${scheduled ? '근무기록에서 저장 상태를 확인해 주세요.' : '작업 결과는 저장되어 있습니다.'}'),
                                     if (onRefreshHours != null)
-                                      TextButton(
+                                      AppButton.plain(
                                           onPressed: onRefreshHours,
                                           child: const Text('근무시간 다시 확인')),
                                   ] else ...[
@@ -391,7 +378,7 @@ class CompletionPanel extends StatelessWidget {
                                     const Padding(
                                         padding:
                                             EdgeInsets.symmetric(vertical: 8),
-                                        child: Icon(Icons.arrow_downward,
+                                        child: AppSymbol(Icons.arrow_downward,
                                             size: 18)),
                                     Text(
                                         end == null
@@ -430,12 +417,12 @@ class CompletionPanel extends StatelessWidget {
                                     height: 1.5,
                                     color: AppStyle.mutedOf(context)))),
                         const SizedBox(height: 20),
-                        FilledButton(
+                        AppButton.filled(
                             onPressed: onHistory,
                             child: const Text('근무기록 자세히 보기')),
                         const SizedBox(height: 12),
-                        OutlinedButton(
-                            onPressed: onCheckout, child: Text(checkoutLabel)),
+                        SlideToCheckout(
+                            onCheckout: onCheckout, status: checkoutLabel),
                         const SizedBox(height: 12),
                         Wrap(
                             alignment: WrapAlignment.center,
@@ -443,24 +430,26 @@ class CompletionPanel extends StatelessWidget {
                             runSpacing: 4,
                             children: [
                               if (onWeather != null)
-                                TextButton.icon(
+                                AppButton.plainIcon(
                                     onPressed: onWeather,
-                                    icon: const Icon(Icons.cloud_outlined),
+                                    icon: const AppSymbol(Icons.cloud_outlined),
                                     label: const Text('날씨')),
                               if (onSettings != null)
-                                TextButton.icon(
+                                AppButton.plainIcon(
                                     onPressed: onSettings,
-                                    icon: const Icon(Icons.tune),
+                                    icon: const AppSymbol(Icons.tune),
                                     label: const Text('설정')),
                               if (onDevice != null)
-                                TextButton.icon(
+                                AppButton.plainIcon(
                                     onPressed: onDevice,
-                                    icon: const Icon(Icons.recycling_outlined),
+                                    icon: const AppSymbol(
+                                        Icons.recycling_outlined),
                                     label: const Text('기기 상태')),
                               if (onCommunity != null)
-                                TextButton.icon(
+                                AppButton.plainIcon(
                                     onPressed: onCommunity,
-                                    icon: const Icon(Icons.chat_bubble_outline),
+                                    icon: const AppSymbol(
+                                        Icons.chat_bubble_outline),
                                     label: const Text('커뮤니티')),
                             ]),
                       ])))));

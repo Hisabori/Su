@@ -12,9 +12,35 @@ class WeatherNow {
       required this.code,
       required this.isDay,
       required this.time,
+      this.humidity,
+      this.windDirection,
       this.source = 'open-meteo'});
   final double temperature, wind, rain;
-  final double? feelsLike;
+  final double? feelsLike, humidity, windDirection;
+  String get directionLabel {
+    final degrees = windDirection;
+    if (degrees == null) return '풍향 자료 없음';
+    if (wind == 0) return '바람 없음';
+    const names = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
+    return '${names[((degrees + 22.5) / 45).floor() % 8]}풍';
+  }
+
+  List<String> usefulNotes(DateTime now) {
+    if (staleAt(now)) return const ['이전 관측 자료입니다. 새로고침 후 현재 상황을 확인해 주세요.'];
+    return [
+      if (rain > 0 || [WeatherKind.rain, WeatherKind.sleet].contains(kind))
+        '강수가 관측됐어요. 우산과 방수용품을 챙겨 주세요.',
+      if (kind == WeatherKind.snow || kind == WeatherKind.sleet)
+        '눈·진눈깨비가 관측됐어요. 이동 전 노면 상태를 확인해 주세요.',
+      if (temperature <= 5) '기온이 낮아요. 이동할 때 겉옷을 챙겨 주세요.',
+      if (wind >= 5) '바람이 불고 있어요. 야외 이동 전 현장 상황을 확인해 주세요.',
+      if (rain == 0 &&
+          ![WeatherKind.rain, WeatherKind.snow, WeatherKind.sleet]
+              .contains(kind))
+        '현재 관측 강수량은 0mm예요. 이후 날씨는 예보를 확인해 주세요.',
+    ];
+  }
+
   final String source;
   final int code;
   final bool isDay;
@@ -59,6 +85,13 @@ class WeatherNow {
       return v.toDouble();
     }
 
+    double? optional(String key, double max) {
+      final value = c[key];
+      return value is num && value.isFinite && value >= 0 && value <= max
+          ? value.toDouble()
+          : null;
+    }
+
     final code = number('weather_code').toInt();
     if (!const {
       -1,
@@ -97,6 +130,8 @@ class WeatherNow {
     final seconds = number('time');
     return WeatherNow(
         source: json['source'] == 'kma' ? 'kma' : 'open-meteo',
+        humidity: optional('relative_humidity_2m', 100),
+        windDirection: optional('wind_direction_10m', 360),
         temperature: number('temperature_2m'),
         feelsLike: c['apparent_temperature'] == null
             ? null
@@ -145,7 +180,7 @@ class WeatherService {
             'latitude': latitude.toStringAsFixed(2),
             'longitude': longitude.toStringAsFixed(2),
             'current':
-                'temperature_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m',
+                'temperature_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,relative_humidity_2m,wind_direction_10m',
             'wind_speed_unit': 'ms',
             'timeformat': 'unixtime',
             'forecast_days': '1',

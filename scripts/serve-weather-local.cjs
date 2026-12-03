@@ -2,6 +2,8 @@
 // build/weather.env contains KMA_SERVICE_KEY only; build/ is ignored by Git.
 const http=require('node:http'),fs=require('node:fs'),path=require('node:path');
 const {createWeather,WeatherError}=require('../server/weather.cjs');
+const {createBus,BusError}=require('../server/bus.cjs');
+const bus=createBus();
 const weather=createWeather(),root=fs.realpathSync(path.resolve(__dirname,'../build/web'));
 const port=Number(process.argv[2]||8080);
 if(!Number.isInteger(port)||port<1||port>65535)throw Error('Invalid port');
@@ -9,6 +11,12 @@ const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=
 http.createServer(async(req,res)=>{
  res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
  let u;try{u=new URL(req.url,'http://localhost');}catch{res.writeHead(400);return res.end();}
+ if(u.pathname==='/api/bus'){
+  res.setHeader('Content-Type','application/json');
+  if(req.method!=='GET'){res.writeHead(405);return res.end();}
+  try{const data=await bus.get(Object.fromEntries(u.searchParams));res.writeHead(200);return res.end(JSON.stringify(data));}
+  catch(e){res.writeHead(e instanceof BusError?e.status:503);return res.end(JSON.stringify({error_code:e instanceof BusError?e.code:'BUS-UPSTREAM'}));}
+ }
  if(u.pathname==='/api/weather'){
   res.setHeader('Content-Type','application/json');
   if(req.method!=='GET'){res.writeHead(405);return res.end();}

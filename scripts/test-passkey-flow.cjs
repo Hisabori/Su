@@ -48,7 +48,7 @@ const assert = require('node:assert/strict');
     const legacyKeys = await page.evaluate(() => Object.keys(localStorage).filter(key => /\.(jwt_access_token|jwt_refresh_token|auth_user_id|auth_device)$/.test(key)));
     assert.deepEqual(legacyKeys, []);
     console.log('PASS UI enrollment removes legacy token copies');
-    await page.getByRole('button', {name: 'Back', exact: true}).click();
+    await page.getByRole('button', {name: 'Back', exact: true}).last().click();
     await page.getByRole('button', {name: '앱 잠그기', exact: true}).click();
     await page.getByRole('button', {name: '이 기기 패스키로 로그인', exact: true}).waitFor();
     assert.equal(await page.evaluate(() => suhoPasskeys.read('jwt_access_token')), null);
@@ -77,7 +77,7 @@ const assert = require('node:assert/strict');
     console.log('PASS explicit session refresh and disable preserve normal password sign-in');
   } catch (error) {
     const pages = browser.contexts().flatMap(c => c.pages());
-    if (pages[0]) await pages[0].screenshot({path: '/tmp/suho-passkey-flow-failure.png'});
+    if (pages[0]) await pages[0].screenshot({path: require('node:path').join(process.env.PWA_SCREENSHOT_DIR || 'build', 'passkey-flow-failure.png')});
     throw error;
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exit(1); });

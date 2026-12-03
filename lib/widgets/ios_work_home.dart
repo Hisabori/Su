@@ -1,3 +1,4 @@
+import 'ios_controls.dart';
 import '../models/work_hours.dart';
 import 'completion_panel.dart' show completionTime;
 import 'package:flutter/material.dart';
@@ -119,7 +120,7 @@ class IosWorkHome extends StatelessWidget {
                           if (info.steps.isEmpty)
                             const Text('진행할 작업 단계가 없습니다.')
                           else
-                            FilledButton(
+                            AppButton.filled(
                                 onPressed: onStart, child: const Text('작업 시작')),
                           if (waitText != null) ...[
                             const SizedBox(height: 12),
@@ -208,7 +209,7 @@ class IosWorkHome extends StatelessWidget {
               title: Text(label,
                   style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text(detail),
-              trailing: Icon(Icons.chevron_right,
+              trailing: AppSymbol(Icons.chevron_right,
                   size: 18, color: AppStyle.mutedOf(context)),
               onTap: onTap));
 }

@@ -1,3 +1,5 @@
+import 'ios_controls.dart';
+import '../screens/bus_info_screen.dart';
 import 'package:flutter/cupertino.dart';
 import '../theme/app_style.dart';
 import 'dart:async';
@@ -307,7 +309,7 @@ class _WeatherCardState extends State<WeatherCard>
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Row(children: [
-                                  const Icon(Icons.location_on_outlined,
+                                  const AppSymbol(Icons.location_on_outlined,
                                       size: 16, color: Colors.white),
                                   const SizedBox(width: 6),
                                   Expanded(
@@ -320,7 +322,7 @@ class _WeatherCardState extends State<WeatherCard>
                                         onPressed: !busy && restored
                                             ? showIosWeatherOptions
                                             : null,
-                                        icon: const Icon(
+                                        icon: const AppSymbol(
                                             CupertinoIcons.ellipsis_circle,
                                             color: Colors.white,
                                             size: 24))
@@ -328,7 +330,7 @@ class _WeatherCardState extends State<WeatherCard>
                                     PopupMenuButton<String>(
                                         tooltip: '날씨 설정',
                                         enabled: !busy && restored,
-                                        icon: const Icon(Icons.more_horiz,
+                                        icon: const AppSymbol(Icons.more_horiz,
                                             color: Colors.white),
                                         onSelected: choose,
                                         itemBuilder: (_) => [
@@ -359,7 +361,7 @@ class _WeatherCardState extends State<WeatherCard>
                                   const Text(
                                       '지역을 선택하면 현재 날씨와 하늘 효과가 표시돼요. 위치는 선택할 때만 요청합니다.'),
                                   const SizedBox(height: 12),
-                                  OutlinedButton(
+                                  AppButton.outlined(
                                       onPressed: busy || !restored
                                           ? null
                                           : () => choose('location'),
@@ -373,7 +375,7 @@ class _WeatherCardState extends State<WeatherCard>
                                           Text(busy ? '날씨 확인 중…' : '현재 위치 날씨')),
                                   Wrap(spacing: 6, children: [
                                     for (final city in ['서울', '여주', '부산'])
-                                      TextButton(
+                                      AppButton.plain(
                                           onPressed: busy || !restored
                                               ? null
                                               : () => choose(city),
@@ -431,12 +433,52 @@ class _WeatherCardState extends State<WeatherCard>
                                     if (w.feelsLike != null)
                                       Text('체감 ${w.feelsLike!.round()}°'),
                                     Text('바람 ${w.wind.toStringAsFixed(1)}m/s'),
-                                    Text('강수 ${w.rain.toStringAsFixed(1)}mm')
+                                    Text(
+                                        '1시간 강수 ${w.rain.toStringAsFixed(1)}mm'),
+                                    Text(w.humidity == null
+                                        ? '습도 자료 없음'
+                                        : '습도 ${w.humidity!.round()}%'),
+                                    Text(w.directionLabel)
                                   ]),
                                   const SizedBox(height: 10),
                                   Text(w.observationSummary,
                                       style: const TextStyle(
                                           fontSize: 13, height: 1.5)),
+                                  const SizedBox(height: 12),
+                                  const Text('이동·근무 준비 정보',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w600)),
+                                  for (final note
+                                      in w.usefulNotes(DateTime.now()))
+                                    Padding(
+                                        padding: const EdgeInsets.only(top: 6),
+                                        child: Text(note,
+                                            style: const TextStyle(
+                                                fontSize: 13, height: 1.5))),
+                                  const SizedBox(height: 6),
+                                  const Text('관측값에 따른 앱 참고 안내 · 공식 특보 아님',
+                                      style: TextStyle(
+                                          fontSize: 11, color: Colors.white70)),
+                                  Wrap(spacing: 12, children: [
+                                    AppButton.plain(
+                                        onPressed: () => launchUrl(
+                                            Uri.parse(
+                                                'https://www.weather.go.kr/w/index.do'),
+                                            mode:
+                                                LaunchMode.externalApplication),
+                                        style: TextButton.styleFrom(
+                                            foregroundColor: Colors.white),
+                                        child: const Text('기상청 예보·특보 ↗')),
+                                    AppButton.plain(
+                                        onPressed: () => launchUrl(
+                                            Uri.parse(
+                                                'https://www.airkorea.or.kr/web'),
+                                            mode:
+                                                LaunchMode.externalApplication),
+                                        style: TextButton.styleFrom(
+                                            foregroundColor: Colors.white),
+                                        child: const Text('에어코리아 대기질 ↗')),
+                                  ]),
                                   const SizedBox(height: 8),
                                   Text(
                                       '${w.staleAt(DateTime.now()) ? '이전 자료 · ' : ''}${_time(w.time.toLocal())} 기준 · 10분마다 갱신',
@@ -446,17 +488,17 @@ class _WeatherCardState extends State<WeatherCard>
                                           WrapCrossAlignment.center,
                                       spacing: 6,
                                       children: [
-                                        TextButton.icon(
+                                        AppButton.plainIcon(
                                             onPressed: busy ? null : refresh,
                                             style: TextButton.styleFrom(
                                                 foregroundColor: Colors.white,
                                                 disabledForegroundColor:
                                                     Colors.white70),
-                                            icon: const Icon(Icons.refresh,
+                                            icon: const AppSymbol(Icons.refresh,
                                                 size: 18),
                                             label:
                                                 Text(busy ? '갱신 중…' : '새로고침')),
-                                        TextButton.icon(
+                                        AppButton.plainIcon(
                                             onPressed: () {
                                               setState(
                                                   () => effects = !effects);
@@ -467,7 +509,7 @@ class _WeatherCardState extends State<WeatherCard>
                                             },
                                             style: TextButton.styleFrom(
                                                 foregroundColor: Colors.white),
-                                            icon: Icon(
+                                            icon: AppSymbol(
                                                 effects
                                                     ? Icons.motion_photos_on
                                                     : Icons.motion_photos_off,
@@ -481,7 +523,17 @@ class _WeatherCardState extends State<WeatherCard>
                                       style: const TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w600)),
-                                TextButton(
+                                AppButton.plainIcon(
+                                    onPressed: () => Navigator.push(
+                                        context,
+                                        CupertinoPageRoute<void>(
+                                            builder: (_) =>
+                                                const BusInfoScreen())),
+                                    style: TextButton.styleFrom(
+                                        foregroundColor: Colors.white),
+                                    icon: const AppSymbol(CupertinoIcons.bus),
+                                    label: const Text('주변 버스 도착정보')),
+                                AppButton.plain(
                                     onPressed: () => launchUrl(
                                         Uri.parse(w?.source == 'kma' ||
                                                 (w == null &&
@@ -612,7 +664,7 @@ class _WeatherKeyDialogState extends State<_WeatherKeyDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => AppAlertDialog(
         title: const Text('날씨 API 키'),
         content: SingleChildScrollView(
             child: Column(
@@ -621,7 +673,7 @@ class _WeatherKeyDialogState extends State<_WeatherKeyDialog> {
                 children: [
               const Text('공공데이터포털의 일반 인증키를 입력하세요. 기상청 단기예보 활용승인이 필요합니다.'),
               const SizedBox(height: 16),
-              TextField(
+              AppTextField(
                   controller: input,
                   obscureText: true,
                   enableSuggestions: false,
@@ -636,13 +688,13 @@ class _WeatherKeyDialogState extends State<_WeatherKeyDialog> {
                   style: TextStyle(fontSize: 13, height: 1.5)),
             ])),
         actions: [
-          TextButton(
+          AppButton.plain(
               onPressed: () => Navigator.of(context).pop(''),
               child: const Text('입력 키 지우기')),
-          TextButton(
+          AppButton.plain(
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('취소')),
-          TextButton(onPressed: submit, child: const Text('적용')),
+          AppButton.plain(onPressed: submit, child: const Text('적용')),
         ],
       );
 }

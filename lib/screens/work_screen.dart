@@ -1,3 +1,4 @@
+import '../widgets/ios_controls.dart';
 import 'diagnostic_log_screen.dart';
 import 'package:flutter/cupertino.dart'
     show
@@ -256,7 +257,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
         accessError = failure;
         accessRecording = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      AppNotice.of(context).showSnackBar(SnackBar(
           content: Text(failure ?? '접속 기록 저장을 확인하지 못했습니다. [ACC-202]')));
     }
   }
@@ -927,8 +928,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
 
   void notice(String message) {
     if (mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      AppNotice.of(context).showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -1250,15 +1250,15 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
     if (started && !complete) {
       final ok = await showDialog<bool>(
           context: context,
-          builder: (context) => AlertDialog(
+          builder: (context) => AppAlertDialog(
                   title: Text('작업을 중단할까요?'),
                   content: Text(
                       '현재 진행 상태는 기기에 보관됩니다. 같은 계정으로 다시 로그인하면 이어서 진행할 수 있습니다.'),
                   actions: [
-                    TextButton(
+                    AppButton.plain(
                         onPressed: () => Navigator.pop(context, false),
                         child: Text('계속하기')),
-                    TextButton(
+                    AppButton.plain(
                         onPressed: () => Navigator.pop(context, true),
                         child: Text('로그아웃'))
                   ]));
@@ -1314,8 +1314,10 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
       return WorkMessage(title: '근무 정보를 확인해 주세요', children: [
         Text(error!, textAlign: TextAlign.center),
         SizedBox(height: 20),
-        FilledButton.icon(
-            onPressed: load, icon: Icon(Icons.refresh), label: Text('다시 시도')),
+        AppButton.filledIcon(
+            onPressed: load,
+            icon: AppSymbol(Icons.refresh),
+            label: Text('다시 시도')),
       ]);
     }
     if (complete || workStatus != null) {
@@ -1394,7 +1396,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
         if (info.steps.isEmpty)
           Text('진행할 작업 단계가 없습니다.', textAlign: TextAlign.center)
         else
-          FilledButton(
+          AppButton.filled(
               onPressed:
                   plannedStart != null && DateTime.now().isBefore(plannedStart!)
                       ? null
@@ -1424,15 +1426,15 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
               spacing: 10,
               runSpacing: 10,
               children: [
-                OutlinedButton.icon(
+                AppButton.outlinedIcon(
                     onPressed: () => showDeviceHistory(),
                     icon: AppIcon(AppIconKind.collector),
                     label: Text('수거기 기록')),
-                OutlinedButton.icon(
+                AppButton.outlinedIcon(
                     onPressed: showCommunity,
                     icon: AppIcon(AppIconKind.community),
                     label: Text('동료 이야기')),
-                OutlinedButton.icon(
+                AppButton.outlinedIcon(
                     onPressed: () => Navigator.push(
                         context,
                         MaterialPageRoute<void>(
@@ -1448,13 +1450,13 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
           child: Padding(
               padding: EdgeInsets.all(24),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.cloud_upload_outlined, size: 64),
+                AppSymbol(Icons.cloud_upload_outlined, size: 64),
                 SizedBox(height: 16),
                 Text('작업이 끝났습니다. 서버 저장을 확인해 주세요.'),
                 SizedBox(height: 12),
                 Text('응답을 받지 못했다면 이미 저장됐을 수 있습니다. 서버 기록 확인 후 다시 전송하세요.'),
                 SizedBox(height: 16),
-                FilledButton(
+                AppButton.filled(
                     onPressed: saving ? null : finish,
                     child: Text(saving ? '저장 확인 중…' : '결과 저장 다시 시도')),
               ])));
@@ -1537,7 +1539,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
           context,
           MaterialPageRoute(
               builder: (_) => Scaffold(
-                  appBar: AppBar(title: const Text('오늘의 날씨')),
+                  appBar: AppNavigationBar(title: const Text('오늘의 날씨')),
                   body: Center(
                       child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: 720),
@@ -1607,10 +1609,10 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                                 IconButton(
                                     tooltip: '설정 닫기',
                                     onPressed: () => Navigator.pop(sheet),
-                                    icon: Icon(Icons.close)),
+                                    icon: AppSymbol(Icons.close)),
                               ])),
                           ListTile(
-                              leading: Icon(
+                              leading: AppSymbol(
                                   AppearanceScope.of(sheet)?.enabled == true
                                       ? Icons.toggle_off
                                       : Icons.toggle_on),
@@ -1693,7 +1695,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                           Padding(
                               padding: EdgeInsets.symmetric(
                                   horizontal: 16, vertical: 8),
-                              child: DropdownButtonFormField<double>(
+                              child: AppSelectionField<double>(
                                 key: ValueKey(tts.speed),
                                 initialValue: tts.speed,
                                 decoration: InputDecoration(labelText: '읽기 속도'),
@@ -1729,7 +1731,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                               )),
                           if (started && !complete)
                             ListTile(
-                                leading: Icon(Icons.volume_up),
+                                leading: AppSymbol(Icons.volume_up),
                                 title: Text('현재 질문 다시 듣기'),
                                 onTap: () {
                                   Navigator.pop(sheet);
@@ -1775,14 +1777,14 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                               }),
                           if (PasskeyService().enrolled)
                             ListTile(
-                                leading: Icon(Icons.lock_outline),
+                                leading: AppSymbol(Icons.lock_outline),
                                 title: Text('앱 잠그기'),
                                 onTap: () {
                                   Navigator.pop(sheet);
                                   lockApp();
                                 }),
                           ListTile(
-                              leading: Icon(Icons.logout),
+                              leading: AppSymbol(Icons.logout),
                               title: Text('로그아웃'),
                               onTap: () {
                                 Navigator.pop(sheet);
@@ -1806,7 +1808,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                                           await saving;
                                           if (sheet.mounted) updateSheet(() {});
                                         },
-                                  icon: const Icon(Icons.refresh))),
+                                  icon: const AppSymbol(Icons.refresh))),
                           ListTile(
                               title: const Text('진단 기록'),
                               subtitle: const Text('조회·접속·전송 상태 확인 및 복사'),
@@ -1818,7 +1820,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                                         builder: (_) =>
                                             const DiagnosticLogScreen()));
                               }),
-                          Text('수호천사 v1.28.0',
+                          Text('수호천사 v1.30.0',
                               style: TextStyle(color: Colors.grey)),
                         ])))))).whenComplete(() {
       if (mounted) releaseMedia();
@@ -1834,7 +1836,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
               : Color(0xFFF2F2F2)),
           appBar: questionVisible || complete || workStatus != null
               ? null
-              : AppBar(
+              : AppNavigationBar(
                   backgroundColor: (AppStyle.isBeta(context)
                       ? Colors.transparent
                       : Color(0xFFF2F2F2)),
@@ -1851,7 +1853,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                         IconButton(
                             tooltip: '앱 잠그기',
                             onPressed: saving ? null : lockApp,
-                            icon: Icon(Icons.lock_outline)),
+                            icon: AppSymbol(Icons.lock_outline)),
                       IconButton(
                           tooltip: '패스키 로그인 설정',
                           onPressed: saving || awaitingSave
@@ -1866,7 +1868,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                             tooltip: '기기 상태',
                             onPressed:
                                 saving || awaitingSave ? null : showDevice,
-                            icon: Icon(Icons.devices)),
+                            icon: AppSymbol(Icons.devices)),
                       if (!AppStyle.isBeta(context))
                         IconButton(
                             tooltip: '작업 기록',
@@ -1880,7 +1882,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                       IconButton(
                           tooltip: '로그아웃',
                           onPressed: saving ? null : logout,
-                          icon: Icon(Icons.logout))
+                          icon: AppSymbol(Icons.logout))
                     ]),
           bottomNavigationBar: AppStyle.isBeta(context) &&
                   !questionVisible &&

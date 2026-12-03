@@ -1,3 +1,4 @@
+import 'ios_controls.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 
@@ -39,7 +40,7 @@ class GlassNoticeDialog extends StatelessWidget {
                       height: 1.5,
                       color: ink.withValues(alpha: .8))),
               const SizedBox(height: 24),
-              FilledButton(
+              AppButton.filled(
                   style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 52),
                       backgroundColor: ink.withValues(alpha: dark ? .18 : .1),

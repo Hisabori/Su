@@ -1,3 +1,4 @@
+import 'ios_controls.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_style.dart';
 import '../theme/glass_surface.dart';
@@ -28,11 +29,12 @@ class IosQuestionPanel extends StatelessWidget {
                             IconButton(
                                 tooltip: '기기 상태',
                                 onPressed: q.onDevice,
-                                icon: const Icon(Icons.recycling_outlined)),
+                                icon:
+                                    const AppSymbol(Icons.recycling_outlined)),
                             IconButton(
                                 tooltip: '설정',
                                 onPressed: q.onSettings,
-                                icon: const Icon(Icons.settings_outlined))
+                                icon: const AppSymbol(Icons.settings_outlined))
                           ]),
                           const SizedBox(height: 22),
                           Text('질문 ${q.current} / ${q.total}',
@@ -42,7 +44,7 @@ class IosQuestionPanel extends StatelessWidget {
                           const SizedBox(height: 10),
                           ClipRRect(
                               borderRadius: BorderRadius.circular(4),
-                              child: LinearProgressIndicator(
+                              child: AppProgressIndicator(
                                   value: q.total > 0
                                       ? (q.current / q.total).clamp(0.0, 1.0)
                                       : 0,
@@ -77,14 +79,14 @@ class IosQuestionPanel extends StatelessWidget {
                                                 color:
                                                     AppStyle.inkOf(context)))),
                                     const SizedBox(height: 24),
-                                    OutlinedButton.icon(
+                                    AppButton.outlinedIcon(
                                         style: OutlinedButton.styleFrom(
                                             disabledForegroundColor:
                                                 AppStyle.mutedOf(context)),
                                         onPressed: q.speaking || q.media != null
                                             ? null
                                             : q.onSpeech,
-                                        icon: Icon(q.media != null
+                                        icon: AppSymbol(q.media != null
                                             ? Icons.play_circle_outline
                                             : q.listening
                                                 ? Icons.mic
@@ -107,21 +109,22 @@ class IosQuestionPanel extends StatelessWidget {
                                     if (!q.speaking)
                                       Align(
                                           alignment: Alignment.centerRight,
-                                          child: TextButton.icon(
+                                          child: AppButton.plainIcon(
                                               onPressed: q.onReplay,
-                                              icon: const Icon(Icons.replay,
+                                              icon: const AppSymbol(
+                                                  Icons.replay,
                                                   size: 20),
                                               label: const Text('다시 듣기'))),
                                   ])),
                           if (q.media == null && !q.speaking) ...[
                             const SizedBox(height: 24),
-                            FilledButton(
+                            AppButton.filled(
                                 onPressed: q.onYes,
                                 child: const Padding(
                                     padding: EdgeInsets.symmetric(vertical: 6),
                                     child: Text('예'))),
                             const SizedBox(height: 12),
-                            OutlinedButton(
+                            AppButton.outlined(
                                 onPressed: q.onNo,
                                 child: const Padding(
                                     padding: EdgeInsets.symmetric(vertical: 6),

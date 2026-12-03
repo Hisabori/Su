@@ -16,6 +16,11 @@ class PasskeyService {
       'unsupported' ||
       'prf_unsupported' =>
         '이 브라우저 또는 패스키 제공자는 세션 암호화(PRF)를 지원하지 않습니다. 비밀번호로 로그인해 주세요.',
+      'vault_changed' => '다른 창에서 패스키 설정이 변경됐습니다. 화면을 새로고침한 뒤 다시 인증해 주세요.',
+      'SecurityError' ||
+      'QuotaExceededError' =>
+        '브라우저 저장 공간에 접근하지 못했습니다. 비공개 모드와 사이트 저장 권한을 확인해 주세요.',
+      'InvalidStateError' => '이미 등록된 패스키인지 확인한 뒤 다시 시도해 주세요.',
       'different_account' => '현재 기기에 등록된 패스키는 다른 계정용입니다. 기존 설정을 해제한 뒤 등록해 주세요.',
       'invalid_vault' ||
       'credential_mismatch' =>

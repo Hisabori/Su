@@ -37,6 +37,29 @@ class Store implements LocalStore {
 }
 
 void main() {
+  test(
+      'public observation extras validate ranges and stale notes do not claim current conditions',
+      () {
+    final data = sample(61);
+    (data['current'] as Map).addAll(<String, dynamic>{
+      'relative_humidity_2m': 0,
+      'wind_direction_10m': 360
+    });
+    final w = WeatherNow.fromJson(data);
+    expect(w.humidity, 0);
+    expect(w.directionLabel, '북풍');
+    expect(w.usefulNotes(DateTime.now()).join(), contains('강수가 관측'));
+    expect(w.usefulNotes(DateTime.now().add(const Duration(days: 1))).single,
+        contains('이전 관측'));
+    (data['current'] as Map).addAll(<String, dynamic>{
+      'relative_humidity_2m': -999,
+      'wind_direction_10m': 361
+    });
+    final missing = WeatherNow.fromJson(data);
+    expect(missing.humidity, isNull);
+    expect(missing.directionLabel, '풍향 자료 없음');
+  });
+
   setUp(WeatherService.clearSessionKey);
   testWidgets('modern weather settings use cancellable iOS action sheet',
       (tester) async {
@@ -237,7 +260,8 @@ void main() {
     expect(calls, 0);
     await tester.tap(find.byTooltip('날씨 설정'));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(of: find.byType(CupertinoActionSheet), matching: find.text('서울')));
+    await tester.tap(find.descendant(
+        of: find.byType(CupertinoActionSheet), matching: find.text('서울')));
     await tester.pumpAndSettle();
     expect(find.text('눈'), findsOneWidget);
     expect(store.values['suho_weather_city'], '서울');

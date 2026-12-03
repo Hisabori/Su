@@ -1,3 +1,4 @@
+import '../widgets/ios_controls.dart';
 import '../widgets/app_activity_indicator.dart';
 import 'access_log_screen.dart';
 import '../widgets/loading_skeleton.dart';
@@ -125,14 +126,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
     if (deleting) return;
     final confirmed = await showDialog<bool>(
         context: context,
-        builder: (dialog) => AlertDialog(
+        builder: (dialog) => AppAlertDialog(
                 title: Text('이 글을 삭제할까요?'),
                 content: Text('삭제한 글은 복구할 수 없습니다.'),
                 actions: [
-                  TextButton(
+                  AppButton.plain(
                       onPressed: () => Navigator.pop(dialog, false),
                       child: Text('취소')),
-                  TextButton(
+                  AppButton.plain(
                       onPressed: () => Navigator.pop(dialog, true),
                       child: Text('삭제'))
                 ]));
@@ -143,8 +144,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       if (mounted) await load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(message(e))));
+        AppNotice.of(context).showSnackBar(SnackBar(content: Text(message(e))));
       }
     } finally {
       if (mounted) setState(() => deleting = false);
@@ -162,11 +162,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
   Widget build(BuildContext context) {
     final visible = visiblePosts;
     return Scaffold(
-      appBar: AppBar(title: Text('커뮤니티'), actions: [
+      appBar: AppNavigationBar(title: Text('커뮤니티'), actions: [
         if (isAdmin)
           IconButton(
               tooltip: '접속 기록',
-              icon: const Icon(Icons.history),
+              icon: const AppSymbol(Icons.history),
               onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
@@ -174,7 +174,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
         if (isAdmin)
           IconButton(
               tooltip: '신고 관리',
-              icon: Icon(Icons.admin_panel_settings_outlined),
+              icon: AppSymbol(Icons.admin_panel_settings_outlined),
               onPressed: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
@@ -183,18 +183,23 @@ class _CommunityScreenState extends State<CommunityScreen> {
         IconButton(
             tooltip: '새로고침',
             onPressed: loading ? null : load,
-            icon: Icon(Icons.refresh))
+            icon: AppSymbol(Icons.refresh))
       ]),
       floatingActionButton: me == null
           ? null
-          : FloatingActionButton.extended(
-              onPressed: loading ? null : compose,
-              icon: AppIcon(AppIconKind.compose),
-              label: Text('글쓰기')),
+          : AppStyle.isIos(context)
+              ? AppButton.filledIcon(
+                  onPressed: loading ? null : compose,
+                  icon: AppIcon(AppIconKind.compose),
+                  label: const Text('글쓰기'))
+              : FloatingActionButton.extended(
+                  onPressed: loading ? null : compose,
+                  icon: AppIcon(AppIconKind.compose),
+                  label: Text('글쓰기')),
       body: Center(
           child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: 760),
-              child: RefreshIndicator(
+              child: RefreshIndicator.adaptive(
                   onRefresh: load,
                   child: ListView(
                       physics: AlwaysScrollableScrollPhysics(),
@@ -213,7 +218,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Row(children: [
-                                          Icon(Icons.spa_outlined,
+                                          AppSymbol(Icons.spa_outlined,
                                               color: AppStyle.mintOf(context),
                                               size: 18),
                                           SizedBox(width: 8),
@@ -254,7 +259,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                           SizedBox(height: 24),
                         ],
                         if (AppStyle.isBeta(context)) SizedBox(height: 24),
-                        TextField(
+                        AppTextField(
                             controller: search,
                             textInputAction: TextInputAction.search,
                             onSubmitted: (_) =>
@@ -271,22 +276,22 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                           search.clear();
                                           setState(() => query = '');
                                         },
-                                        icon: Icon(Icons.close)),
+                                        icon: AppSymbol(Icons.close)),
                                 labelText: '불러온 글 검색',
                                 hintText: '제목 · 내용 · 작성자',
-                                prefixIcon: Icon(Icons.search))),
+                                prefixIcon: AppSymbol(Icons.search))),
                         SizedBox(height: 12),
                         Wrap(spacing: 8, children: [
-                          FilterChip(
+                          AppChoiceChip(
                               label: Text('내 글만'),
                               selected: onlyMine,
                               onSelected: (v) => setState(() => onlyMine = v)),
-                          FilterChip(
+                          AppChoiceChip(
                               label: Text('공지'),
                               selected: onlyNotices,
                               onSelected: (v) =>
                                   setState(() => onlyNotices = v)),
-                          FilterChip(
+                          AppChoiceChip(
                               label: Text('사진 있는 글'),
                               selected: onlyPhotos,
                               onSelected: (v) =>
@@ -297,16 +302,16 @@ class _CommunityScreenState extends State<CommunityScreen> {
                               onlyNotices ||
                               onlyPhotos ||
                               sort != CommunitySort.newest)
-                            TextButton(
+                            AppButton.plain(
                                 onPressed: resetFilters, child: Text('필터 초기화'))
                         ]),
                         SizedBox(height: 12),
                         Align(
                             alignment: Alignment.centerRight,
-                            child: TextButton.icon(
+                            child: AppButton.plainIcon(
                                 onPressed: () => setState(
                                     () => compactPosts = !compactPosts),
-                                icon: Icon(compactPosts
+                                icon: AppSymbol(compactPosts
                                     ? Icons.view_agenda_outlined
                                     : Icons.view_list_outlined),
                                 label:
@@ -322,7 +327,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
                             (CommunitySort.oldest, '오래된순'),
                             (CommunitySort.notices, '공지 먼저'),
                           ])
-                            ChoiceChip(
+                            AppChoiceChip(
                                 label: Text(option.$2),
                                 selected: sort == option.$1,
                                 onSelected: (selected) {
@@ -354,12 +359,11 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                   child: Column(children: [
                                     Text(error!),
                                     SizedBox(height: 12),
-                                    OutlinedButton(
+                                    AppButton.outlined(
                                         onPressed: loading ? null : load,
                                         child: Text('다시 시도'))
                                   ]))),
-                        if (loading && posts.isNotEmpty)
-                          LinearProgressIndicator(),
+                        if (loading && posts.isNotEmpty) AppProgressIndicator(),
                         if (loading && posts.isEmpty)
                           Padding(
                               padding: EdgeInsets.all(24),
@@ -395,7 +399,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                         Row(children: [
                                           CircleAvatar(
                                               radius: 18,
-                                              child: Icon(Icons.person_outline,
+                                              child: AppSymbol(
+                                                  Icons.person_outline,
                                                   size: 20)),
                                           SizedBox(width: 10),
                                           Expanded(
@@ -417,8 +422,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                                 onPressed: deleting
                                                     ? null
                                                     : () => remove(post),
-                                                icon:
-                                                    Icon(Icons.delete_outline))
+                                                icon: AppSymbol(
+                                                    Icons.delete_outline))
                                         ]),
                                         SizedBox(height: 18),
                                         if (post['pinned'] == true)
@@ -445,14 +450,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                             style: TextStyle(
                                                 fontSize: 16, height: 1.7)),
                                         SizedBox(height: 12),
-                                        OutlinedButton.icon(
+                                        AppButton.outlinedIcon(
                                             onPressed: () => openPost(post),
-                                            icon:
-                                                Icon(Icons.chat_bubble_outline),
+                                            icon: AppSymbol(
+                                                Icons.chat_bubble_outline),
                                             label: Text('댓글 · 좋아요')),
                                       ]))),
                         if (cursor != null && !loading)
-                          OutlinedButton(
+                          AppButton.outlined(
                               onPressed: () => load(more: true),
                               child: Text('이전 글 더 보기')),
                       ])))),
@@ -602,7 +607,7 @@ class _CommunityComposerState extends State<CommunityComposer> {
     }
   }
 
-  Widget submitButton() => FilledButton(
+  Widget submitButton() => AppButton.filled(
       onPressed: saving || picking || !draftReady ? null : save,
       child: Text(saving
           ? '저장 중…'
@@ -614,7 +619,7 @@ class _CommunityComposerState extends State<CommunityComposer> {
   Widget build(BuildContext context) => PopScope(
       canPop: !saving && !picking,
       child: Scaffold(
-        appBar: AppBar(title: Text(editing ? '이야기 수정' : '이야기 쓰기')),
+        appBar: AppNavigationBar(title: Text(editing ? '이야기 수정' : '이야기 쓰기')),
         bottomNavigationBar: AppStyle.isBeta(context)
             ? Padding(
                 padding: EdgeInsets.only(
@@ -644,14 +649,14 @@ class _CommunityComposerState extends State<CommunityComposer> {
                       Text('작성자 · ${widget.name ?? '로그인 사용자'}',
                           style: TextStyle(fontWeight: FontWeight.w800)),
                       SizedBox(height: 24),
-                      TextField(
+                      AppTextField(
                           controller: title,
                           enabled: !saving && draftReady,
                           maxLength: 80,
                           decoration: InputDecoration(
                               labelText: '제목', hintText: '어떤 이야기를 나누고 싶으세요?')),
                       SizedBox(height: 20),
-                      TextField(
+                      AppTextField(
                           controller: body,
                           enabled: !saving && draftReady,
                           maxLength: 2000,
@@ -663,25 +668,25 @@ class _CommunityComposerState extends State<CommunityComposer> {
                               hintText: '동료들에게 전하고 싶은 이야기를 적어주세요.')),
                       if (editing) Text('수정 시 기존 사진은 유지됩니다.'),
                       if (!editing && communityPhotoAvailable)
-                        OutlinedButton.icon(
+                        AppButton.outlinedIcon(
                             onPressed: saving || picking ? null : pickPhoto,
-                            icon: Icon(Icons.add_photo_alternate_outlined),
+                            icon: AppSymbol(Icons.add_photo_alternate_outlined),
                             label: Text(picking ? '사진 준비 중…' : '사진 첨부')),
                       if (image != null) ...[
                         Image.memory(base64Decode(image!['data'] as String),
                             height: 180, semanticLabel: '첨부할 사진'),
-                        TextButton(
+                        AppButton.plain(
                             onPressed: saving
                                 ? null
                                 : () => setState(() => image = null),
                             child: Text('사진 제거')),
                         Text('사진 1장 · 최대 512KB · 위치 정보 없이 전송'),
                       ],
-                      if (!draftReady) LinearProgressIndicator(),
+                      if (!draftReady) AppProgressIndicator(),
                       if (!editing) ...[
                         if (draftStatus != null)
                           Text(draftStatus!, style: TextStyle(fontSize: 12)),
-                        TextButton(
+                        AppButton.plain(
                             onPressed: saving || !draftReady ? null : saveDraft,
                             child: Text('제목·내용 임시저장')),
                       ],

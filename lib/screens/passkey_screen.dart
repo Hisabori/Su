@@ -1,3 +1,4 @@
+import '../widgets/ios_controls.dart';
 import '../widgets/app_activity_indicator.dart';
 import '../widgets/app_icon.dart';
 import 'package:flutter/material.dart';
@@ -60,15 +61,15 @@ class _PasskeyScreenState extends State<PasskeyScreen> {
   Future<void> disable() async {
     final ok = await showDialog<bool>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => AppAlertDialog(
               title: const Text('이 기기의 패스키 로그인을 해제할까요?'),
               content: const Text(
                   '로그인 정보는 기존 기기 저장 방식으로 돌아갑니다. iCloud 또는 비밀번호 관리자의 패스키는 자동 삭제되지 않습니다.'),
               actions: [
-                TextButton(
+                AppButton.plain(
                     onPressed: () => Navigator.pop(context, false),
                     child: const Text('취소')),
-                TextButton(
+                AppButton.plain(
                     onPressed: () => Navigator.pop(context, true),
                     child: const Text('해제'))
               ],
@@ -82,14 +83,14 @@ class _PasskeyScreenState extends State<PasskeyScreen> {
   Widget build(BuildContext context) => PopScope(
       canPop: !busy,
       child: Scaffold(
-        appBar: AppBar(title: const Text('패스키 로그인 설정')),
+        appBar: AppNavigationBar(title: const Text('패스키 로그인 설정')),
         body: Center(
             child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
                 child: ListView(
                   padding: const EdgeInsets.all(24),
                   children: [
-                    const AppIcon(AppIconKind.passkey, size: 64),
+                    const Center(child: AppIcon(AppIconKind.passkey, size: 64)),
                     const SizedBox(height: 20),
                     const Text('이 기기의 로그인 세션을 패스키로 암호화합니다. 비밀번호는 저장하지 않습니다.'),
                     const SizedBox(height: 12),
@@ -105,7 +106,7 @@ class _PasskeyScreenState extends State<PasskeyScreen> {
                       Text(kIsWeb
                           ? '이 브라우저에서는 패스키를 사용할 수 없습니다. iPhone Safari 또는 지원되는 브라우저에서 열어 주세요.'
                           : '이 앱 설치본은 아직 패스키 연동을 지원하지 않습니다. iPhone Safari 또는 홈 화면 웹 앱에서 사용해 주세요.'),
-                      TextButton(
+                      AppButton.plain(
                           onPressed: () => launchUrl(
                               Uri.parse('https://suho-angel.vercel.app/'),
                               mode: LaunchMode.externalApplication),
@@ -113,7 +114,7 @@ class _PasskeyScreenState extends State<PasskeyScreen> {
                     ],
                     if (state?['supported'] == true &&
                         state?['enrolled'] != true)
-                      FilledButton.icon(
+                      AppButton.filledIcon(
                           onPressed: busy
                               ? null
                               : () => run(() => passkeys.enroll(tokens, '수호천사'),
@@ -123,13 +124,13 @@ class _PasskeyScreenState extends State<PasskeyScreen> {
                     if (state?['enrolled'] == true) ...[
                       const Text('이 기기에 패스키 로그인이 설정돼 있습니다.'),
                       const SizedBox(height: 16),
-                      FilledButton(
+                      AppButton.filled(
                           onPressed: busy
                               ? null
                               : () => run(() => passkeys.refresh(tokens),
                                   '패스키의 로그인 정보를 갱신했습니다.'),
                           child: const Text('로그인 정보 갱신')),
-                      TextButton(
+                      AppButton.plain(
                           onPressed: busy ? null : disable,
                           child: const Text('이 기기의 패스키 로그인 해제')),
                     ],

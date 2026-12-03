@@ -1,3 +1,5 @@
+import '../widgets/app_switch_tile.dart';
+import '../widgets/ios_controls.dart';
 import '../widgets/app_activity_indicator.dart';
 import '../services/diagnostic_log.dart';
 import '../theme/appearance_mode_picker.dart';
@@ -225,7 +227,7 @@ class _LoginScreenState extends State<LoginScreen> {
       Text('홈 화면에 설치: Safari 공유 → 홈 화면에 추가 / Chrome 메뉴 → 앱 설치',
           textAlign: TextAlign.center, style: TextStyle(fontSize: 12)),
       SizedBox(height: 8),
-      Text('v1.28.0 · 빌드 58',
+      Text('v1.30.0 · 빌드 60',
           textAlign: TextAlign.center, style: TextStyle(fontSize: 12)),
       SizedBox(height: 8),
       Text('로그인과 결과 저장에는 인터넷 연결이 필요합니다.',
@@ -242,7 +244,7 @@ class _LoginScreenState extends State<LoginScreen> {
             SizedBox(height: 8 * scale),
             Semantics(
                 label: '아이디',
-                child: TextField(
+                child: AppTextField(
                   controller: username,
                   enabled: !busy,
                   style: TextStyle(
@@ -260,7 +262,7 @@ class _LoginScreenState extends State<LoginScreen> {
             SizedBox(height: 8 * scale),
             Semantics(
                 label: '비밀번호',
-                child: TextField(
+                child: AppTextField(
                   controller: password,
                   enabled: !busy,
                   obscureText: hidePassword,
@@ -280,24 +282,30 @@ class _LoginScreenState extends State<LoginScreen> {
                               ? null
                               : () =>
                                   setState(() => hidePassword = !hidePassword),
-                          icon: Icon(hidePassword
+                          icon: AppSymbol(hidePassword
                               ? Icons.visibility_outlined
                               : Icons.visibility_off_outlined))),
                 )),
-            CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text('자동 로그인'),
-                subtitle: Text(AppStyle.isIos(context)
-                    ? '이 기기에서 로그인을 유지합니다.'
-                    : '서버에서 확인된 로그인 상태로 다시 접속합니다.'),
-                value: autoLogin,
-                onChanged:
-                    busy ? null : (value) => setAutoLogin(value == true)),
+            AppStyle.isIos(context)
+                ? AppSwitchTile(
+                    title: const Text('자동 로그인'),
+                    subtitle: const Text('이 기기에서 로그인을 유지합니다.'),
+                    value: autoLogin,
+                    onChanged: busy ? null : setAutoLogin)
+                : CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: Text('자동 로그인'),
+                    subtitle: Text(AppStyle.isIos(context)
+                        ? '이 기기에서 로그인을 유지합니다.'
+                        : '서버에서 확인된 로그인 상태로 다시 접속합니다.'),
+                    value: autoLogin,
+                    onChanged:
+                        busy ? null : (value) => setAutoLogin(value == true)),
             if (restoringSession)
               Semantics(liveRegion: true, child: Text('자동 로그인 확인 중…')),
             if (sessionRetry && autoLogin)
-              OutlinedButton(
+              AppButton.outlined(
                   onPressed: busy ? null : restoreSession,
                   child: Text('자동 로그인 다시 시도')),
             if (error != null)
@@ -314,7 +322,7 @@ class _LoginScreenState extends State<LoginScreen> {
             SizedBox(height: 28 * scale),
             SizedBox(
                 height: (54 * scale).clamp(46, 58),
-                child: FilledButton(
+                child: AppButton.filled(
                   key: ValueKey('password-login'),
                   onPressed: busy ? null : login,
                   style: FilledButton.styleFrom(
@@ -355,7 +363,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 )),
             if (kIsWeb) ...[
               SizedBox(height: 16),
-              OutlinedButton.icon(
+              AppButton.outlinedIcon(
                   key: ValueKey('passkey-login'),
                   onPressed: busy || !passkeyAvailable || !passkeyConfigured
                       ? null
@@ -372,7 +380,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ],
             SizedBox(height: 14),
             AppearanceModePicker(),
-            TextButton.icon(
+            AppButton.plainIcon(
                 onPressed: AppearanceScope.of(context)?.saving == true
                     ? null
                     : () async {
@@ -381,11 +389,11 @@ class _LoginScreenState extends State<LoginScreen> {
                         final saved =
                             await appearance.setEnabled(!appearance.enabled);
                         if (!saved && mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                          AppNotice.of(context).showSnackBar(SnackBar(
                               content: Text('화면 설정을 저장하지 못했습니다. 다시 시도해 주세요.')));
                         }
                       },
-                icon: Icon(AppearanceScope.of(context)?.enabled != false
+                icon: AppSymbol(AppearanceScope.of(context)?.enabled != false
                     ? Icons.toggle_off
                     : Icons.toggle_on),
                 label: Text(AppearanceScope.of(context)?.enabled != false
@@ -552,7 +560,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                             .withValues(alpha: .1),
                                         borderRadius:
                                             BorderRadius.circular(18)),
-                                    child: Icon(
+                                    child: AppSymbol(
                                         Icons.health_and_safety_outlined,
                                         size: 32,
                                         color: Theme.of(context)

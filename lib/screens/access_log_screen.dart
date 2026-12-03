@@ -1,3 +1,4 @@
+import '../widgets/ios_controls.dart';
 import 'package:flutter/material.dart';
 import '../services/access_service.dart';
 import '../services/api_service.dart';
@@ -109,16 +110,16 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
             : '${r['name']}'.toLowerCase().contains(query))
         .toList();
     return Scaffold(
-        appBar: AppBar(title: const Text('접속 기록'), actions: [
+        appBar: AppNavigationBar(title: const Text('접속 기록'), actions: [
           IconButton(
               tooltip: '접속 기록 새로고침',
               onPressed: loading ? null : load,
-              icon: const Icon(Icons.refresh))
+              icon: const AppSymbol(Icons.refresh))
         ]),
         body: Center(
             child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 760),
-                child: RefreshIndicator(
+                child: RefreshIndicator.adaptive(
                     onRefresh: load,
                     child: ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
@@ -142,14 +143,14 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
                                             '서버에서 확인한 사용자 ID·이름·접속 시각입니다. 비밀번호 로그인과 앱 진입을 구분해 표시합니다.',
                                             style: TextStyle(height: 1.6)),
                                         const SizedBox(height: 18),
-                                        TextField(
+                                        AppTextField(
                                             controller: search,
                                             onChanged: (_) => setState(() {}),
                                             decoration: const InputDecoration(
                                                 labelText: '불러온 접속 기록 검색',
                                                 hintText: '서버 ID · 이름',
                                                 prefixIcon:
-                                                    Icon(Icons.search))),
+                                                    AppSymbol(Icons.search))),
                                       ]))),
                           const SizedBox(height: 16),
                           if (loading && rows.isEmpty)
@@ -160,7 +161,7 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
                                   fontSize: 12,
                                   color: AppStyle.mutedOf(context))),
                           if (loading && rows.isNotEmpty && !loadingMore)
-                            const LinearProgressIndicator(),
+                            const AppProgressIndicator(),
                           if (error != null) Text(error!),
                           if (!loading && error == null && visible.isEmpty)
                             const Text(
@@ -194,7 +195,7 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
                                 scrollable: false,
                                 compact: true),
                           if (cursor != null)
-                            OutlinedButton(
+                            AppButton.outlined(
                                 onPressed:
                                     loading ? null : () => load(more: true),
                                 child: const Text('이전 접속 기록 불러오기')),

@@ -1,3 +1,4 @@
+import 'ios_controls.dart';
 import 'package:flutter/material.dart';
 import 'package:lottie/lottie.dart';
 import '../theme/app_style.dart';
@@ -34,7 +35,7 @@ class _AppMotionState extends State<AppMotion> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final fallback = Icon(
+    final fallback = AppSymbol(
         widget.success ? Icons.check_circle_outline : Icons.more_horiz,
         size: widget.size,
         color: Theme.of(context).colorScheme.primary);

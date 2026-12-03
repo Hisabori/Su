@@ -1,3 +1,4 @@
+import 'ios_controls.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_style.dart';
 import 'app_icon.dart';
@@ -86,7 +87,7 @@ class _FeatureCardState extends State<FeatureCard> {
                             decoration: BoxDecoration(
                                 color: accent.withValues(alpha: .09),
                                 shape: BoxShape.circle),
-                            child: Icon(Icons.arrow_forward_rounded,
+                            child: AppSymbol(Icons.arrow_forward_rounded,
                                 size: 16, color: accent)),
                       ]),
                       const SizedBox(height: 16),

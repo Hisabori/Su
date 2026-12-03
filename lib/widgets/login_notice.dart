@@ -1,3 +1,4 @@
+import 'ios_controls.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_style.dart';
 import '../services/diagnostic_log.dart';
@@ -49,7 +50,7 @@ class LoginNotice extends StatelessWidget {
                       Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.info_outline,
+                            AppSymbol(Icons.info_outline,
                                 color: dark
                                     ? const Color(0xFFFFDCA8)
                                     : const Color(0xFF76521C),

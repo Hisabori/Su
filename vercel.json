@@ -33,6 +33,9 @@
     }
   ],
   "functions": {
+    "api/bus.js": {
+      "maxDuration": 30
+    },
     "api/weather.js": {
       "maxDuration": 30
     },
