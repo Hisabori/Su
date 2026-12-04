@@ -9,6 +9,30 @@ import 'package:suho_angel/screens/bus_info_screen.dart';
 
 void main() {
   test(
+      'provider errors use fixed codes and never expose arbitrary response details',
+      () async {
+    for (final code in ['BUS-KEY-UNREGISTERED', 'private-response-detail']) {
+      final service = BusService(
+          client: MockClient((_) async => http.Response(
+              jsonEncode({'error_code': code, 'private': 'secret-body'}),
+              503)));
+      try {
+        await service.nearby(36.35, 127.38);
+        fail('expected failure');
+      } on BusFailure catch (error) {
+        expect(
+            error.code, code == 'BUS-KEY-UNREGISTERED' ? code : 'BUS-UPSTREAM');
+        expect(error.message, isNot(contains('secret-body')));
+        if (code == 'BUS-KEY-UNREGISTERED') {
+          expect(error.message, contains('등록되지 않았습니다'));
+        }
+      } finally {
+        service.dispose();
+      }
+    }
+  });
+
+  test(
       'missing time differs from soon and minute rounding never promises early arrival',
       () {
     expect(BusService.arrivalLabel(null), '도착 시간 미제공');

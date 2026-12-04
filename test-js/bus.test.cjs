@@ -22,9 +22,38 @@ test('arrivals preserve unknown time and expire quickly',async()=>{
 test('errors cannot expose credentials and malformed responses are not empty success',async()=>{
  await assert.rejects(createBus({key:''}).get({mode:'stops',lat:'37.3',lon:'127.64'}),{code:'BUS-NOT-CONFIGURED'});
  const bus=createBus({key:'mock',fetcher:async()=>({ok:true,text:async()=>'<error>SERVICE_ACCESS_DENIED</error>'})});
- await assert.rejects(bus.get({mode:'arrivals',cityCode:'25',nodeId:'ABC'}),{code:'BUS-AUTH'});
+ await assert.rejects(bus.get({mode:'arrivals',cityCode:'25',nodeId:'ABC'}),{code:'BUS-ACCESS-DENIED'});
  await assert.rejects(bus.get({mode:'stops',lat:'',lon:'127'}),{code:'BUS-LOCATION'});
  await assert.rejects(bus.get({mode:'arrivals',cityCode:'25',nodeId:'https://evil'}),{code:'BUS-STOP'});
  const malformed=createBus({key:'mock',fetcher:async()=>response([],1)});
  await assert.rejects(malformed.get({mode:'arrivals',cityCode:'25',nodeId:'ABC'}),{code:'BUS-RESPONSE'});
+});
+
+test('HTTP denial preserves fixed provider cause without exposing response content',async()=>{
+ for(const [marker,code] of [['SERVICE_KEY_IS_NOT_REGISTERED','BUS-KEY-UNREGISTERED'],['UNREGISTERED_IP','BUS-IP-DENIED'],['DEADLINE_HAS_EXPIRED','BUS-KEY-EXPIRED'],['LIMITED_NUMBER_OF_SERVICE_REQUESTS','BUS-LIMIT']]){
+  const bus=createBus({key:'mock',fetcher:async()=>({ok:false,status:403,text:async()=>JSON.stringify({error:marker,private:'not-for-client'})})});
+  await assert.rejects(bus.get({mode:'arrivals',cityCode:'25',nodeId:'ABC'}),error=>{assert.equal(error.code,code);assert.equal(error.message.includes('not-for-client'),false);return true;});
+ }
+});
+test('pending requests are bounded while identical requests still coalesce',async()=>{
+ let release;const gate=new Promise(resolve=>release=resolve);let calls=0;
+ const bus=createBus({key:'mock',fetcher:async()=>{calls++;await gate;return response([]);}});
+ const tasks=Array.from({length:16},(_,i)=>bus.get({mode:'stops',lat:String(36+i/1000),lon:'127.38'}));
+ const same=bus.get({mode:'stops',lat:'36',lon:'127.38'});
+ await assert.rejects(bus.get({mode:'stops',lat:'37',lon:'127.38'}),{code:'BUS-BUSY'});
+ release();await Promise.all([...tasks,same]);assert.equal(calls,16);
+ await bus.get({mode:'stops',lat:'37',lon:'127.38'});assert.equal(calls,17);
+});
+
+test('blank dedicated configuration uses the existing general key without leaking it',async()=>{
+ const saved={tago:process.env.TAGO_SERVICE_KEY,kma:process.env.KMA_SERVICE_KEY};
+ try{
+  process.env.TAGO_SERVICE_KEY='   ';process.env.KMA_SERVICE_KEY='test-default';
+  const bus=createBus({fetcher:async url=>{assert.equal(url.searchParams.get('serviceKey'),'test-default');return response([]);}});
+  assert.equal((await bus.get({mode:'stops',lat:'36.35',lon:'127.38'})).source,'tago');
+ }finally{
+  for(const [name,value] of [['TAGO_SERVICE_KEY',saved.tago],['KMA_SERVICE_KEY',saved.kma]]){
+   if(value===undefined)delete process.env[name];else process.env[name]=value;
+  }
+ }
 });

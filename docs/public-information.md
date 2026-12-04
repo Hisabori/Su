@@ -17,8 +17,29 @@
 ## 출처와 실제 확인 범위
 
 - [기상청 단기예보 조회서비스](https://www.data.go.kr/data/15084084/openapi.do)
-- [TAGO 버스정류소정보 API가 안내된 공식 페이지](https://www.data.go.kr/data/15096280/standard.do?recommendDataYn=Y)
+- [TAGO 버스정류소정보 API가 안내된 공식 페이지](https://www.data.go.kr/data/15098534/openapi.do)
 - [TAGO 버스도착정보](https://www.data.go.kr/data/15098530/openapi.do)
 - [기상청 날씨누리](https://www.weather.go.kr/w/index.do), [에어코리아](https://www.airkorea.or.kr/web/)
 
 2026-12-03 현재 로컬에 저장된 키로 여주 중심의 공개 좌표를 조회했을 때 HTTP 403을 받았습니다. 따라서 실제 정류소·도착정보 수신 성공은 미확인입니다. 활용승인 누락인지 제공기관 또는 네트워크 정책의 거절인지는 이 상태만으로 확정할 수 없습니다. 모의 API 테스트와 실제 공공 API 검증을 구분합니다. 운영 근무 API에 쓰기 요청은 하지 않습니다.
+
+
+## 1.30.1 오류 진단 보강 (2026-12-04)
+
+같은 로컬 연결 키로 정류소와 도착정보 두 서비스를 읽기 전용 조회했으며, 모두 HTTP 403 및 제공기관의 `SERVICE_KEY_IS_NOT_REGISTERED`를 확인했습니다. 사용자는 두 서비스 활용승인을 받았다고 답했습니다. 이 증거는 현재 전달한 키가 두 서비스에서 인정되지 않는다는 뜻이며, 다른 계정의 키 사용·기관 동기화 대기·키 재발급 여부 중 무엇이 원인인지는 아직 확정하지 않습니다. 키 값과 응답 원문은 기록하지 않습니다.
+
+서버가 HTTP 오류 이전에 허용된 제공기관 코드만 분류하도록 보강했습니다. 미등록 키 `BUS-KEY-UNREGISTERED`, 서비스 권한 `BUS-ACCESS-DENIED`, IP 거절 `BUS-IP-DENIED`, 키 만료 `BUS-KEY-EXPIRED`, 호출 한도 `BUS-LIMIT`을 구분합니다. 알 수 없는 응답 내용은 클라이언트에 전달하지 않습니다. 서버 인스턴스당 서로 다른 동시 조회는 최대 16개로 제한하며 같은 조회는 기존 요청에 합칩니다.
+
+이 수정은 로컬 검증 대상이며, 별도 배포 전에는 라이브 1.30.0의 오류 코드가 바뀌지 않습니다.
+
+
+전용 승인 키를 별도로 확인할 경우 Git에서 제외되는 `build/bus.env`의 `TAGO_SERVICE_KEY=` 오른쪽에 입력합니다. 기존 `build/weather.env`의 날씨 키를 바꿀 필요는 없습니다. 키 값을 채팅으로 보내거나 파일을 Git에 추가하지 않습니다.
+
+```powershell
+node --env-file=build/weather.env --env-file=build/bus.env scripts/check-bus-api.cjs
+```
+
+점검 명령은 공개 표본 위치에서 정류소·도착정보를 각 한 번 읽고 키 출처(변수 이름), HTTP 상태, 허용된 제공기관 코드와 개수만 출력합니다. 키·URL·응답 원문은 출력하지 않습니다. 실제 근무 API를 호출하지 않습니다.
+
+
+로컬 검증 결과: 버스 Flutter 테스트 3개, 버스·날씨 서버 테스트 16개 통과. 변경 파일 정적 검사 문제 없음. 1.30.1+61 JavaScript 릴리스 빌드 및 PWA 캐시 후처리 성공. 산출물은 `artifacts/suho-angel-pwa-1.30.1.zip`입니다. 라이브 버전은 별도 확인에서 1.30.0+60으로 유지됐습니다.

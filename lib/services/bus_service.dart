@@ -5,6 +5,13 @@ class BusFailure implements Exception {
   const BusFailure(this.code);
   final String code;
   String get message => switch (code) {
+        'BUS-KEY-UNREGISTERED' =>
+          '버스 정보 인증키가 제공기관에 등록되지 않았습니다. 관리자에게 승인·키 설정 확인을 요청해 주세요.',
+        'BUS-ACCESS-DENIED' =>
+          '버스 서비스 이용 권한이 확인되지 않았습니다. 관리자에게 연결 설정을 요청해 주세요.',
+        'BUS-IP-DENIED' => '제공기관이 현재 서버의 연결을 허용하지 않았습니다. 관리자에게 문의해 주세요.',
+        'BUS-KEY-EXPIRED' => '버스 정보 인증키의 사용 기간이 만료됐습니다. 관리자에게 문의해 주세요.',
+        'BUS-BUSY' => '조회 요청이 많습니다. 잠시 후 다시 시도해 주세요.',
         'BUS-AUTH' => '버스 API 활용승인 또는 인증 설정을 확인해야 합니다.',
         'BUS-NOT-CONFIGURED' => '버스 정보 연결이 준비되지 않았습니다.',
         'BUS-LIMIT' => '공공 API 요청 한도에 도달했습니다. 잠시 후 다시 확인해 주세요.',
@@ -21,6 +28,22 @@ class BusInfo {
 }
 
 class BusService {
+  static const errorCodes = {
+    'BUS-AUTH',
+    'BUS-NOT-CONFIGURED',
+    'BUS-LIMIT',
+    'BUS-LOCATION',
+    'BUS-STOP',
+    'BUS-REQUEST',
+    'BUS-UPSTREAM',
+    'BUS-RESPONSE',
+    'BUS-KEY-FORMAT',
+    'BUS-KEY-UNREGISTERED',
+    'BUS-ACCESS-DENIED',
+    'BUS-IP-DENIED',
+    'BUS-KEY-EXPIRED',
+    'BUS-BUSY'
+  };
   BusService({http.Client? client}) : _client = client ?? http.Client();
   final http.Client _client;
   Future<BusInfo> nearby(double lat, double lon) => _get({
@@ -38,8 +61,9 @@ class BusService {
           .timeout(const Duration(seconds: 12));
       final data = jsonDecode(utf8.decode(response.bodyBytes));
       if (response.statusCode != 200) {
-        throw BusFailure(data is Map && data['error_code'] is String
-            ? data['error_code'] as String
+        final code = data is Map ? data['error_code'] : null;
+        throw BusFailure(code is String && errorCodes.contains(code)
+            ? code
             : 'BUS-UPSTREAM');
       }
       if (data is! Map || data['source'] != 'tago' || data['items'] is! List) {

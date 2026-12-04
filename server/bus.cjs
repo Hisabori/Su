@@ -2,7 +2,7 @@
 class BusError extends Error {
  constructor(code,status=503){super(code);this.code=code;this.status=status;}
 }
-function createBus({key=process.env.TAGO_SERVICE_KEY||process.env.KMA_SERVICE_KEY,fetcher=fetch,now=Date.now}={}){
+function createBus({key=process.env.TAGO_SERVICE_KEY?.trim()||process.env.KMA_SERVICE_KEY?.trim(),fetcher=fetch,now=Date.now}={}){
  const cache=new Map(),pending=new Map();
  async function get(query){
   let path,params,ttl;
@@ -18,15 +18,19 @@ function createBus({key=process.env.TAGO_SERVICE_KEY||process.env.KMA_SERVICE_KE
   const id=path+JSON.stringify(params),saved=cache.get(id);
   if(saved&&now()-saved.at>=0&&now()-saved.at<ttl)return saved.data;
   if(pending.has(id))return pending.get(id);
+  if(pending.size>=16)throw new BusError('BUS-BUSY');
   const task=(async()=>{
    const u=new URL('https://apis.data.go.kr/1613000/'+path);
    let decoded;try{decoded=decodeURIComponent(key.trim());}catch{throw new BusError('BUS-KEY-FORMAT');}
    for(const [k,v] of Object.entries({serviceKey:decoded,_type:'json',numOfRows:100,pageNo:1,...params}))u.searchParams.set(k,v);
    let r;try{r=await fetcher(u,{signal:AbortSignal.timeout(8000),redirect:'error'});}catch{throw new BusError('BUS-UPSTREAM');}
-   if(!r.ok)throw new BusError([401,403].includes(r.status)?'BUS-AUTH':'BUS-UPSTREAM');
    const raw=await r.text();
    if(raw.length>524288)throw new BusError('BUS-RESPONSE');
-   if(/SERVICE_ACCESS_DENIED|SERVICE_KEY_IS_NOT_REGISTERED|UNREGISTERED_IP|DEADLINE_HAS_EXPIRED/.test(raw))throw new BusError('BUS-AUTH');
+   // Only fixed provider codes may leave this proxy. Never return raw bodies.
+   for(const [marker,code] of [['SERVICE_KEY_IS_NOT_REGISTERED','BUS-KEY-UNREGISTERED'],['SERVICE_ACCESS_DENIED','BUS-ACCESS-DENIED'],['UNREGISTERED_IP','BUS-IP-DENIED'],['DEADLINE_HAS_EXPIRED','BUS-KEY-EXPIRED'],['LIMITED_NUMBER_OF_SERVICE_REQUESTS','BUS-LIMIT']]){
+    if(raw.includes(marker))throw new BusError(code);
+   }
+   if(!r.ok)throw new BusError(r.status===429?'BUS-LIMIT':[401,403].includes(r.status)?'BUS-AUTH':'BUS-UPSTREAM');
    let j;try{j=JSON.parse(raw);}catch{throw new BusError('BUS-RESPONSE');}
    const code=String(j?.response?.header?.resultCode);
    if(code!=='00')throw new BusError(['20','30','31','32'].includes(code)?'BUS-AUTH':code==='22'||code==='23'?'BUS-LIMIT':'BUS-UPSTREAM');
