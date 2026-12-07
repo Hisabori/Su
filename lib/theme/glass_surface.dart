@@ -19,6 +19,30 @@ class GlassSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = AppStyle.isDark(context);
     final opaque = MediaQuery.highContrastOf(context);
+    // Keep content stable and readable; translucent chrome belongs above it.
+    if (AppStyle.isIos(context)) {
+      return Container(
+          width: width,
+          padding: padding,
+          decoration: BoxDecoration(
+              color: AppStyle.surfaceOf(context),
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(
+                  color: opaque
+                      ? AppStyle.mutedOf(context)
+                      : AppStyle.mutedOf(context).withValues(alpha: .12),
+                  width: opaque ? 1.2 : .5),
+              boxShadow: opaque
+                  ? const []
+                  : [
+                      BoxShadow(
+                          color:
+                              Colors.black.withValues(alpha: dark ? .12 : .025),
+                          blurRadius: 18,
+                          offset: const Offset(0, 5))
+                    ]),
+          child: Material(type: MaterialType.transparency, child: child));
+    }
     final panel = Container(
         width: width,
         padding: padding,

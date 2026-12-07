@@ -1820,7 +1820,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                                         builder: (_) =>
                                             const DiagnosticLogScreen()));
                               }),
-                          Text('수호천사 v1.30.1',
+                          Text('수호천사 v1.31.0',
                               style: TextStyle(color: Colors.grey)),
                         ])))))).whenComplete(() {
       if (mounted) releaseMedia();

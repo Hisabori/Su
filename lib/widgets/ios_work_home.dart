@@ -1,3 +1,5 @@
+import 'ios_information.dart';
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'ios_controls.dart';
 import '../models/work_hours.dart';
 import 'completion_panel.dart' show completionTime;
@@ -50,7 +52,8 @@ class IosWorkHome extends StatelessWidget {
                         height: 1.5,
                         color: AppStyle.mutedOf(context))),
                 const SizedBox(height: 28),
-                _heading(context, '오늘의 근무'),
+                const IosSectionHeading(
+                    title: '오늘의 근무', subtitle: '배정된 업무와 시간을 확인해 주세요.'),
                 GlassSurface(
                     padding: const EdgeInsets.all(20),
                     child: Column(
@@ -90,9 +93,16 @@ class IosWorkHome extends StatelessWidget {
                               ]),
                           const SizedBox(height: 20),
                           Wrap(spacing: 8, runSpacing: 6, children: [
-                            Chip(label: Text('체크리스트 ${info.steps.length}단계')),
+                            IosStatusPill(
+                                label: '체크리스트 ${info.steps.length}단계',
+                                icon: CupertinoIcons.checkmark_square,
+                                emphasized: true),
+                            if (info.steps.isNotEmpty)
+                              IosStatusPill(label: onStart == null ? '시작 대기' : '시작 가능'),
                             if (_hours.isComplete)
-                              Chip(label: Text(_hours.durationLabel)),
+                              IosStatusPill(
+                                  label: _hours.durationLabel,
+                                  icon: CupertinoIcons.clock),
                           ]),
                           if (_hours.configured) ...[
                             _detail(context, '근무 시작',
@@ -137,7 +147,8 @@ class IosWorkHome extends StatelessWidget {
                             color: AppStyle.mutedOf(context)))),
                 const WeatherCard(),
                 const SizedBox(height: 30),
-                _heading(context, '바로가기'),
+                const IosSectionHeading(
+                    title: '바로가기', subtitle: '자주 쓰는 기능을 한곳에서'),
                 GlassSurface(
                     child: Column(children: [
                   _link(context, '수거기 기록', '적재율 그래프와 조회 기록',
@@ -152,13 +163,6 @@ class IosWorkHome extends StatelessWidget {
               ])));
   WorkHours get _hours => WorkHours.forDisplay(
       {'work_name': info.name, 'started_at': DateTime.now().toIso8601String()});
-  Widget _heading(BuildContext context, String text) => Padding(
-      padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-      child: Semantics(
-          header: true,
-          child: Text(text,
-              style:
-                  const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))));
   Widget _detail(BuildContext context, String label, String value) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 7),
       child: Wrap(

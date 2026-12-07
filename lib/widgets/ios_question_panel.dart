@@ -1,3 +1,4 @@
+import 'ios_information.dart';
 import 'ios_controls.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_style.dart';
@@ -37,26 +38,36 @@ class IosQuestionPanel extends StatelessWidget {
                                 icon: const AppSymbol(Icons.settings_outlined))
                           ]),
                           const SizedBox(height: 22),
-                          Text('질문 ${q.current} / ${q.total}',
-                              style: TextStyle(
-                                  fontSize: 15,
-                                  color: AppStyle.mutedOf(context))),
-                          const SizedBox(height: 10),
-                          ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: AppProgressIndicator(
-                                  value: q.total > 0
-                                      ? (q.current / q.total).clamp(0.0, 1.0)
-                                      : 0,
-                                  minHeight: 5,
-                                  color:
-                                      Theme.of(context).colorScheme.primary)),
-                          const SizedBox(height: 8),
-                          Text('+${q.total - q.current} 남음',
-                              textAlign: TextAlign.end,
-                              style: TextStyle(
-                                  fontSize: 13,
-                                  color: AppStyle.mutedOf(context))),
+                          GlassSurface(
+                              padding: const EdgeInsets.all(16),
+                              radius: 20,
+                              child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Wrap(
+                                        alignment: WrapAlignment.spaceBetween,
+                                        spacing: 12,
+                                        runSpacing: 8,
+                                        children: [
+                                          IosStatusPill(
+                                              label:
+                                                  '질문 ${q.current} / ${q.total}',
+                                              emphasized: true),
+                                          Text('+${q.total - q.current} 남음',
+                                              style: TextStyle(
+                                                  fontSize: 13,
+                                                  color: AppStyle.mutedOf(
+                                                      context))),
+                                        ]),
+                                    const SizedBox(height: 14),
+                                    AppProgressIndicator(
+                                        value: q.total > 0
+                                            ? (q.current / q.total)
+                                                .clamp(0.0, 1.0)
+                                            : 0,
+                                        minHeight: 6),
+                                  ])),
                           const SizedBox(height: 22),
                           GlassSurface(
                               padding: const EdgeInsets.all(22),

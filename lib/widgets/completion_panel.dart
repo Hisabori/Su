@@ -1,3 +1,4 @@
+import 'ios_information.dart';
 import 'ios_controls.dart';
 import 'slide_to_checkout.dart';
 import 'app_motion.dart';
@@ -368,25 +369,13 @@ class CompletionPanel extends StatelessWidget {
                                           onPressed: onRefreshHours,
                                           child: const Text('근무시간 다시 확인')),
                                   ] else ...[
-                                    Text(
-                                        start == null
+                                    IosTimeRange(
+                                        start: start == null
                                             ? '시각 미확인'
                                             : completionTime(start!),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleLarge),
-                                    const Padding(
-                                        padding:
-                                            EdgeInsets.symmetric(vertical: 8),
-                                        child: AppSymbol(Icons.arrow_downward,
-                                            size: 18)),
-                                    Text(
-                                        end == null
+                                        end: end == null
                                             ? '시각 미확인'
-                                            : completionTime(end!),
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleLarge),
+                                            : completionTime(end!)),
                                     if (scheduled)
                                       const Padding(
                                           padding: EdgeInsets.only(top: 8),

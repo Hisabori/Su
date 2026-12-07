@@ -28,7 +28,7 @@ class AppNavigationBar extends StatelessWidget implements PreferredSizeWidget {
           automaticallyImplyLeading: automaticallyImplyLeading,
           backgroundColor: CupertinoColors.systemGroupedBackground
               .resolveFrom(context)
-              .withValues(alpha: .9),
+              .withValues(alpha: MediaQuery.highContrastOf(context) ? 1 : .94),
           trailing: actions == null
               ? null
               : Row(mainAxisSize: MainAxisSize.min, children: actions!))
@@ -148,7 +148,11 @@ class AppButton extends StatelessWidget {
     final foreground = style?.foregroundColor?.resolve(states) ??
         (kind == 0 ? scheme.onPrimary : scheme.primary);
     final background = style?.backgroundColor?.resolve(states) ??
-        (kind == 0 ? scheme.primary : null);
+        (kind == 0
+            ? scheme.primary
+            : kind == 2
+                ? scheme.primary.withValues(alpha: .06)
+                : null);
     Widget button = CupertinoButton(
       onPressed: onPressed,
       color: background,
@@ -158,7 +162,7 @@ class AppButton extends StatelessWidget {
           style?.minimumSize?.resolve(states) ?? Size(44, kind == 1 ? 44 : 52),
       padding: style?.padding?.resolve(states) ??
           const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(kind == 1 ? 12 : 26),
       child: DefaultTextStyle.merge(
           style: style?.textStyle?.resolve(states) ??
               const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
@@ -167,7 +171,7 @@ class AppButton extends StatelessWidget {
     if (kind == 2) {
       button = DecoratedBox(
           decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(kind == 1 ? 12 : 26),
               border: Border.all(color: scheme.outlineVariant)),
           child: button);
     }
