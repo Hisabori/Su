@@ -98,7 +98,8 @@ class IosWorkHome extends StatelessWidget {
                                 icon: CupertinoIcons.checkmark_square,
                                 emphasized: true),
                             if (info.steps.isNotEmpty)
-                              IosStatusPill(label: onStart == null ? '시작 대기' : '시작 가능'),
+                              IosStatusPill(
+                                  label: onStart == null ? '시작 대기' : '시작 가능'),
                             if (_hours.isComplete)
                               IosStatusPill(
                                   label: _hours.durationLabel,
@@ -145,8 +146,7 @@ class IosWorkHome extends StatelessWidget {
                             fontSize: 13,
                             height: 1.5,
                             color: AppStyle.mutedOf(context)))),
-                const WeatherCard(),
-                const SizedBox(height: 30),
+                const SizedBox(height: 24),
                 const IosSectionHeading(
                     title: '바로가기', subtitle: '자주 쓰는 기능을 한곳에서'),
                 GlassSurface(
@@ -160,6 +160,8 @@ class IosWorkHome extends StatelessWidget {
                   _link(context, '내 근무기록', '나의 근무 내역', AppIconKind.history,
                       onHistory),
                 ])),
+                const SizedBox(height: 12),
+                const WeatherCard(),
               ])));
   WorkHours get _hours => WorkHours.forDisplay(
       {'work_name': info.name, 'started_at': DateTime.now().toIso8601String()});

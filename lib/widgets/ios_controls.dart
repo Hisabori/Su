@@ -146,7 +146,11 @@ class AppButton extends StatelessWidget {
     final states = onPressed == null ? {WidgetState.disabled} : <WidgetState>{};
     final scheme = Theme.of(context).colorScheme;
     final foreground = style?.foregroundColor?.resolve(states) ??
-        (kind == 0 ? scheme.onPrimary : scheme.primary);
+        (onPressed == null
+            ? AppStyle.mutedOf(context)
+            : kind == 0
+                ? scheme.onPrimary
+                : scheme.primary);
     final background = style?.backgroundColor?.resolve(states) ??
         (kind == 0
             ? scheme.primary
@@ -164,8 +168,9 @@ class AppButton extends StatelessWidget {
           const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       borderRadius: BorderRadius.circular(kind == 1 ? 12 : 26),
       child: DefaultTextStyle.merge(
-          style: style?.textStyle?.resolve(states) ??
-              const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+          style: (style?.textStyle?.resolve(states) ??
+                  const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))
+              .copyWith(color: foreground),
           child: content),
     );
     if (kind == 2) {

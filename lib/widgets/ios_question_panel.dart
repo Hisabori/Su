@@ -54,7 +54,8 @@ class IosQuestionPanel extends StatelessWidget {
                                               label:
                                                   '질문 ${q.current} / ${q.total}',
                                               emphasized: true),
-                                          Text('+${q.total - q.current} 남음',
+                                          Text(
+                                              '${q.total > q.current ? q.total - q.current : 0}개 남음',
                                               style: TextStyle(
                                                   fontSize: 13,
                                                   color: AppStyle.mutedOf(

@@ -58,6 +58,8 @@ let debugPage;
   await page.getByText(/약 2분/).first().waitFor();
   assert.equal(busCalls,before+2);
   await page.getByRole('button',{name:'Back',exact:true}).last().click();
+  await page.getByRole('button',{name:'내 주변 정류장 찾기',exact:true}).waitFor({state:'hidden'});
+  await page.getByRole('button',{name:'날씨 설정',exact:true}).waitFor();
  }
  await page.goto(process.env.PWA_TEST_URL || 'http://127.0.0.1:8765/');await ready();
  if(process.env.PWA_SCREENSHOT_DIR)await page.screenshot({path:require('node:path').join(process.env.PWA_SCREENSHOT_DIR,'ios-login.png'),fullPage:true});
