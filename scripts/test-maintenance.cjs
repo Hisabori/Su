@@ -2,19 +2,10 @@ const {chromium}=require('playwright');
 const http=require('node:http');
 const fs=require('node:fs');
 const assert=require('node:assert/strict');
-const handler=require('../api/maintenance.js');
+const {createMaintenance}=require('../server/maintenance.cjs');
 (async()=>{
- const prior=process.env.SITE_MAINTENANCE;
- try {
-  for(const [value,expected] of [['true',true],['false',false],['TRUE',false],['',false]]){
-   process.env.SITE_MAINTENANCE=value;
-   let result,headers={};
-   handler({method:'GET'},{setHeader:(k,v)=>headers[k]=v,status(code){assert.equal(code,200);return this;},json(data){result=data;}});
-   assert.deepEqual(result,{active:expected});assert.equal(headers['Cache-Control'],'private, no-store');
-  }
-  let code;
-  handler({method:'POST'},{setHeader(){},status(c){code=c;return this;},end(){}});assert.equal(code,405);
- }finally{if(prior===undefined)delete process.env.SITE_MAINTENANCE;else process.env.SITE_MAINTENANCE=prior;}
+ const maintenance=createMaintenance({blob:{get:async()=>null},enabled:()=>true});
+ assert.equal((await maintenance.get()).active,true);
  let mode='active';let writes=0;
  const server=http.createServer((req,res)=>{
   if(req.method!=='GET')writes++;

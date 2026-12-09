@@ -1,0 +1,48 @@
+(() => {
+let token=null,session=null,view=null,cursor=null,busy=false;
+const $=id=>document.getElementById(id),message=text=>{$('message').textContent=text;};
+function clear(){token=null;session=null;view=null;cursor=null;$('items').replaceChildren();$('password').value='';$('dashboard').hidden=true;$('login').hidden=false;}
+async function request(action,data={}){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
+ try{
+  const response=await fetch('api/community',{method:'POST',cache:'no-store',credentials:'omit',signal:controller.signal,headers:{'Content-Type':'application/json',...(token?{'Authorization':'Bearer '+token,'X-Community-Session':session}:{})},body:JSON.stringify({action,...data})});
+  const result=await response.json();
+  if(!response.ok){if(response.status===401)clear();throw Error(typeof result.message==='string'?result.message:'요청을 처리하지 못했습니다.');}
+  return result;
+ }finally{clearTimeout(timer);}
+}
+async function run(task){if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);try{await task();}catch(e){message(e.name==='AbortError'?'서버 응답이 지연되었습니다. 다시 확인해 주세요.':e.message);}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);}}
+async function refresh(){const state=await request('pwa_admin_status');$('availability').textContent=state.active?'현재 점검 모드입니다.':'현재 정상 운영 중입니다.';}
+$('login-form').addEventListener('submit',event=>{event.preventDefault();run(async()=>{
+ const password=$('password').value;$('password').value='';
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(password));
+ const encoded=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+ const result=await request('login',{username:'cesco31',password:encoded,client:'web'});
+ if(Number(result.ret)!==1||result.pwa_admin!==true||typeof result.community_session!=='string'){clear();throw Error('관리자 로그인에 실패했습니다. 계정 상태와 비밀번호를 확인해 주세요.');}
+ token=result.access_token??result.jwt_access_token;session=result.community_session;
+ try{await refresh();}catch(e){clear();throw e;}
+ $('login').hidden=true;$('dashboard').hidden=false;message('관리자로 로그인했습니다.');
+ });});
+$('logout').addEventListener('click',()=>{clear();message('관리페이지에서 로그아웃했습니다. 근로자 앱의 로그인은 변경하지 않았습니다.');});
+$('refresh-status').addEventListener('click',()=>run(refresh));
+for(const [id,active] of [['maintenance-on',true],['maintenance-off',false]])$(id).addEventListener('click',()=>{
+ if(!confirm(active?'새 접속을 점검 안내로 전환할까요?':'점검을 종료하고 새 접속을 허용할까요?'))return;
+ run(async()=>{await request('pwa_admin_maintenance',{active});await refresh();message('점검 상태를 저장했습니다.');});
+});
+function text(parent,tag,value){const node=document.createElement(tag);node.textContent=value??'';parent.append(node);return node;}
+function action(parent,label,fn){const button=text(parent,'button',label);button.type='button';button.addEventListener('click',()=>run(fn));}
+async function load(append=false){
+ const data=await request('pwa_admin_'+view,append&&cursor?{cursor}:{});if(!append)$('items').replaceChildren();
+ const rows=data.records??data.posts??data.reports??[];
+ if(!rows.length&&!append)text($('items'),'p','표시할 기록이 없습니다.');
+ for(const row of rows){const card=document.createElement('article');$('items').append(card);
+  if(view==='access'){text(card,'strong',row.name??row.user_name??('사용자 '+row.user_id));text(card,'p',row.at??'');text(card,'p',[row.kind,row.platform].filter(Boolean).join(' · '));}
+  if(view==='posts'){text(card,'h3',row.title);text(card,'p',row.body);text(card,'p',row.author);for(const [label,kind,enabled] of [['숨기기','hide',true],['숨김 해제','hide',false],['공지 고정','pin',true],['고정 해제','pin',false]])action(card,label,async()=>{if(!confirm(label+'를 적용할까요?'))return;await request('pwa_admin_'+kind,{id:row.id,enabled});message(label+' 완료');});}
+  if(view==='reports'){text(card,'strong','게시글 '+row.postId);text(card,'p',row.reason);text(card,'p',row.reporter);action(card,'처리 완료',async()=>{if(!confirm('이 신고를 처리 완료할까요?'))return;await request('pwa_admin_resolve',{key:row.key});await load();});}
+ }
+ cursor=data.cursor??null;$('more').hidden=!cursor;
+}
+document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>run(async()=>{view=button.dataset.view;cursor=null;$('list-title').textContent=button.textContent;await load();})));
+$('more').addEventListener('click',()=>run(()=>load(true)));
+window.addEventListener('pagehide',clear);
+})();

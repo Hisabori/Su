@@ -1,4 +1,5 @@
 const {createHash, randomBytes}=require('node:crypto');
+const {createMaintenance}=require('./maintenance.cjs');
 const {createCollector}=require('./collector.cjs');
 const {createAccess}=require('./access.cjs');
 const {createFeatures,validateImage}=require('./community_features.cjs');
@@ -42,8 +43,8 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[]}){
   try {
    const secret=randomBytes(32).toString('hex');
    const partner=result.data.company_device_name==null?'':String(result.data.company_device_name).trim(),kiosk=result.data.kiosk_id==null?'':String(result.data.kiosk_id).trim();
-   await write(`community/sessions/${sha(secret)}.json`,{userId,name,partner,kiosk,tokenHash:sha(token),expiresAt:now()+12*60*60*1000});
-   return {status:result.status,data:{...result.data,community_session:secret,device_history_enabled:!!(partner&&kiosk),access_recorded:accessResult.access_recorded,access_error_code:accessResult.error_code}};
+   await write(`community/sessions/${sha(secret)}.json`,{userId,name,partner,kiosk,pwaAdmin:body.username.trim()==='cesco31',tokenHash:sha(token),expiresAt:now()+12*60*60*1000});
+   return {status:result.status,data:{...result.data,community_session:secret,pwa_admin:body.username.trim()==='cesco31',device_history_enabled:!!(partner&&kiosk),access_recorded:accessResult.access_recorded,access_error_code:accessResult.error_code}};
   }catch{return {status:result.status,data:{...result.data,access_recorded:accessResult.access_recorded,access_error_code:accessResult.error_code}};}
  }
  async function authenticate(headers,{collectorOnly=false}={}){
@@ -62,6 +63,7 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[]}){
   if(typeof id!=='string'||!/^\d{13}-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id))fail(400,'글 번호를 확인해 주세요.');
   return `community/posts/${String(9999999999999-Number(id.slice(0,13))).padStart(13,'0')}-${id.slice(14)}.json`;
  }
+ const maintenance=createMaintenance({blob,now});
  const access=createAccess({blob,fetcher,now,adminIds});
  const collector=createCollector({blob,read,write,upstream,fail,now});
  const features=createFeatures({blob,read,write,postPath,publicPost,fail,now,adminIds});
@@ -75,6 +77,25 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[]}){
     else throw new CommunityError(503,'서버 기기 세션을 확인하지 못했습니다.','DVC-001');
    }
    throw error;
+  }
+  if(typeof body.action==='string'&&body.action.startsWith('pwa_admin_')){
+   if(session.pwaAdmin!==true)fail(403,'PWA 관리 권한이 없습니다. cesco31 계정으로 다시 로그인해 주세요.');
+   if(body.action==='pwa_admin_status')return {status:200,data:await maintenance.get()};
+   if(body.action==='pwa_admin_maintenance'){
+    if(typeof body.active!=='boolean')fail(400,'점검 상태를 확인해 주세요.');
+    return {status:200,data:await maintenance.set(body.active,session.userId)};
+   }
+   if(body.action==='pwa_admin_access')return createAccess({blob,fetcher,now,adminIds:[session.userId]}).handle({action:'list',cursor:body.cursor},headers);
+   const moderation=createFeatures({blob,read,write,postPath,publicPost,fail,now,adminIds:[session.userId]});
+   if(body.action==='pwa_admin_posts'){
+    if(body.cursor!=null&&(typeof body.cursor!=='string'||body.cursor.length>2048))fail(400,'목록 위치를 확인해 주세요.');
+    const page=await blob.list({prefix:'community/posts/',limit:20,...(body.cursor?{cursor:body.cursor}:{})});
+    const posts=(await Promise.all(page.blobs.map(item=>read(item.pathname)))).filter(Boolean);
+    return {status:200,data:{posts:posts.map(p=>publicPost(p,session.userId)),cursor:page.hasMore?page.cursor:null}};
+   }
+   const actions={pwa_admin_reports:'reports',pwa_admin_resolve:'report_resolve',pwa_admin_hide:'hide',pwa_admin_pin:'pin'};
+   if(actions[body.action])return moderation.handle({...body,action:actions[body.action]},session);
+   fail(400,'지원하지 않는 관리 요청입니다.');
   }
   const trace=/^[a-f0-9]{32}$/.test(headers['x-diagnostic-trace']||'')?headers['x-diagnostic-trace']:null;
   const deviceReply=await collector(body,{...session,trace},(headers.authorization||'').slice(7));if(deviceReply)return deviceReply;

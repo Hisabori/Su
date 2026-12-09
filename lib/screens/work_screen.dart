@@ -1,3 +1,4 @@
+import 'package:url_launcher/url_launcher.dart';
 import '../widgets/ios_controls.dart';
 import 'diagnostic_log_screen.dart';
 import 'package:flutter/cupertino.dart'
@@ -262,6 +263,8 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
     }
   }
 
+  bool pwaAdmin = false;
+
   Future<void> load() async {
     setState(() {
       loading = true;
@@ -278,6 +281,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
         unawaited(recordAccess());
       }
       final profile = await api.tokens.device();
+      pwaAdmin = profile['pwa_admin'] == true;
       displayName =
           profile['name'] is String ? profile['name'] as String : null;
       final data = await api.getWorkInfo();
@@ -1745,6 +1749,16 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
                                 Navigator.pop(sheet);
                                 showDeviceHistory();
                               }),
+                          if (pwaAdmin)
+                            ListTile(
+                                leading: const AppSymbol(
+                                    Icons.admin_panel_settings_outlined),
+                                title: const Text('PWA 관리페이지'),
+                                subtitle: const Text('점검·접속기록·커뮤니티 관리'),
+                                onTap: () => launchUrl(
+                                    Uri.parse(
+                                        'https://suho-angel.vercel.app/pwa-admin.html'),
+                                    webOnlyWindowName: '_blank')),
                           ListTile(
                               leading: AppIcon(AppIconKind.community),
                               title: Text('커뮤니티'),
