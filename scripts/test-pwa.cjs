@@ -176,6 +176,7 @@ let debugPage;
  await page.getByRole('button',{name:'Back',exact:true}).last().click();
  await page.getByRole('button',{name:'설정',exact:true}).click();
  await page.getByRole('button',{name:'설정 닫기',exact:true}).click();
+ await page.getByRole('button',{name:'설정 닫기',exact:true}).waitFor({state:'hidden'});
  await page.getByRole('button',{name:'커뮤니티',exact:true}).click();
  await page.getByText('퇴근으로 로그아웃됐습니다. 커뮤니티를 이용하려면 다시 로그인해 주세요.',{exact:true}).first().waitFor();
  await page.getByRole('button',{name:'확인',exact:true}).click();
