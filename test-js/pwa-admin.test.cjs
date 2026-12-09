@@ -50,3 +50,8 @@ test('admin access and moderation are authenticated and do not mutate original w
  assert.equal((await s.handle({action:'pwa_admin_reports'},admin.headers)).data.reports.length,0);
  assert.ok([...s.objects.keys()].every(p=>!p.includes('work_result')));
 });
+
+test('unavailable storage is bounded instead of hanging the app entry check',async()=>{
+ const m=createMaintenance({blob:{get:()=>new Promise(()=>{})}});
+ await assert.rejects(m.get(),/timeout/);
+});

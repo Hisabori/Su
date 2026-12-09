@@ -10,5 +10,8 @@ module.exports = async (req, res) => {
     return res.status(405).end();
   }
   try { const state=await maintenance.get(); return res.status(200).json({active:state.active}); }
-  catch (_) { return res.status(503).json({message:'점검 상태를 확인하지 못했습니다.'}); }
+  catch (_) {
+    console.warn(JSON.stringify({event:'maintenance_storage_unavailable'}));
+    return res.status(200).json({active:process.env.SITE_MAINTENANCE==='true'});
+  }
 };

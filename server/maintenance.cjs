@@ -1,7 +1,13 @@
 const PATH='pwa/settings/maintenance.json';
 function createMaintenance({blob,enabled=()=>process.env.SITE_MAINTENANCE==='true',now=Date.now}){
  async function get(){
-  const result=await blob.get(PATH,{access:'private',useCache:false});
+  const controller=new AbortController();
+  let timer;
+  const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('Maintenance storage timeout'));},1500);});
+  let result;
+  try { result=await Promise.race([blob.get(PATH,{access:'private',useCache:false,abortSignal:controller.signal}),deadline]); }
+  finally {clearTimeout(timer);}
+
   if(!result||result.statusCode===404)return {active:enabled(),source:'environment'};
   if(result.statusCode!==200)throw Error('Maintenance storage unavailable');
   const data=JSON.parse(await new Response(result.stream).text());
