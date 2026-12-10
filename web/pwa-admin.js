@@ -18,7 +18,9 @@ $('login-form').addEventListener('submit',event=>{event.preventDefault();run(asy
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(password));
  const encoded=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
  const result=await request('login',{username:'cesco31',password:encoded,client:'web'});
- if(Number(result.ret)!==1||result.pwa_admin!==true||typeof result.community_session!=='string'){clear();throw Error('관리자 로그인에 실패했습니다. 계정 상태와 비밀번호를 확인해 주세요.');}
+ if(Number(result.ret)!==1){clear();throw Error('관리자 로그인에 실패했습니다. 계정 상태와 비밀번호를 확인해 주세요.');}
+ if(result.community_session_error_code==='SESSION_STORAGE_UNAVAILABLE'){clear();throw Error('계정 인증은 완료됐지만 서버 저장소 오류로 관리 세션을 만들지 못했습니다. 저장소 상태 복구 후 다시 로그인해 주세요.');}
+ if(result.pwa_admin!==true||typeof result.community_session!=='string'){clear();throw Error('관리 권한 또는 관리 세션을 확인하지 못했습니다. 관리자에게 문의해 주세요.');}
  token=result.access_token??result.jwt_access_token;session=result.community_session;
  try{await refresh();}catch(e){clear();throw e;}
  $('login').hidden=true;$('dashboard').hidden=false;message('관리자로 로그인했습니다.');

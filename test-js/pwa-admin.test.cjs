@@ -12,6 +12,16 @@ function setup(){
  async function login(username){const r=await handle({action:'login',username,password:'a'.repeat(64)});return {data:r.data,headers:{authorization:'Bearer fixture-token','x-community-session':r.data.community_session}};}
  return {handle,login,objects,blob,expire:()=>valid=false};
 }
+test('session storage failure preserves work login and reports unavailable admin session',async()=>{
+ const s=setup();s.blob.put=async()=>{throw Error('provider-private-detail');};
+ const r=await s.login('cesco31');
+ assert.equal(r.data.ret,1);assert.equal(r.data.access_token,'fixture-token');
+ assert.equal(r.data.community_session_error_code,'SESSION_STORAGE_UNAVAILABLE');
+ assert.equal(r.data.community_session,undefined);assert.equal(r.data.pwa_admin,undefined);
+ assert.equal(JSON.stringify(r.data).includes('provider-private-detail'),false);
+ await assert.rejects(s.handle({action:'pwa_admin_status'},r.headers),e=>e.status===401);
+});
+
 test('server verified cesco31 account alone gains PWA admin, never numeric suffix or submitted identity',async()=>{
  const s=setup(),admin=await s.login('cesco31'),other=await s.login('other31');
  assert.equal(admin.data.user_id,69);assert.equal(admin.data.pwa_admin,true);assert.equal(other.data.pwa_admin,false);

@@ -45,7 +45,7 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[]}){
    const partner=result.data.company_device_name==null?'':String(result.data.company_device_name).trim(),kiosk=result.data.kiosk_id==null?'':String(result.data.kiosk_id).trim();
    await write(`community/sessions/${sha(secret)}.json`,{userId,name,partner,kiosk,pwaAdmin:body.username.trim()==='cesco31',tokenHash:sha(token),expiresAt:now()+12*60*60*1000});
    return {status:result.status,data:{...result.data,community_session:secret,pwa_admin:body.username.trim()==='cesco31',device_history_enabled:!!(partner&&kiosk),access_recorded:accessResult.access_recorded,access_error_code:accessResult.error_code}};
-  }catch{return {status:result.status,data:{...result.data,access_recorded:accessResult.access_recorded,access_error_code:accessResult.error_code}};}
+  }catch{return {status:result.status,data:{...result.data,community_session_error_code:'SESSION_STORAGE_UNAVAILABLE',access_recorded:accessResult.access_recorded,access_error_code:accessResult.error_code}};}
  }
  async function authenticate(headers,{collectorOnly=false}={}){
   const match=/^Bearer (\S+)$/.exec(headers.authorization||'');
