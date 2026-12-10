@@ -83,7 +83,8 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[]}){
    if(body.action==='pwa_admin_status')return {status:200,data:await maintenance.get()};
    if(body.action==='pwa_admin_maintenance'){
     if(typeof body.active!=='boolean')fail(400,'점검 상태를 확인해 주세요.');
-    return {status:200,data:await maintenance.set(body.active,session.userId)};
+    try{return {status:200,data:await maintenance.set(body.active,session.userId)};}
+    catch(error){if(error.code==='MAINTENANCE_OPERATOR_OVERRIDE')fail(409,error.message);throw error;}
    }
    if(body.action==='pwa_admin_access')return createAccess({blob,fetcher,now,adminIds:[session.userId]}).handle({action:'list',cursor:body.cursor},headers);
    const moderation=createFeatures({blob,read,write,postPath,publicPost,fail,now,adminIds:[session.userId]});
