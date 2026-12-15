@@ -125,3 +125,31 @@ test('only owners edit text, original image and identity remain intact, retries 
  await s.handle({action:'comment_edit',id:otherPost,commentId,mutationId:s.id(),body:'다른 글에서 수정'},other);
  assert.equal((await s.handle({action:'detail',id},owner)).data.comments[0].body,'수정 댓글');
 });
+test('list and detail batch marker and revision lookups to avoid N+1 blob reads',async()=>{
+ const objects=new Map(),fixed=1792367038734;
+ let gets=0,lists=0;
+ const blob={
+  get:async key=>{gets++;return objects.has(key)?{statusCode:200,stream:new Response(JSON.stringify(objects.get(key))).body}:null;},
+  put:async(key,value)=>{if(objects.has(key))throw Error('exists');objects.set(key,JSON.parse(value));},
+  list:async({prefix='community/posts/',limit=1000})=>{lists++;const keys=[...objects.keys()].filter(k=>k.startsWith(prefix)).sort().slice(0,limit);return {blobs:keys.map(pathname=>({pathname})),hasMore:false};},
+  del:async key=>objects.delete(key),
+ };
+ const handle=createCommunity({blob,adminIds:[31],now:()=>fixed,fetcher:async(url)=>url.endsWith('/login')?Response.json({ret:1,user_id:31,name:'정훈',access_token:'verified-token'}):Response.json({ret:1})});
+ const login=await handle(credentials);
+ const headers={authorization:'Bearer verified-token','x-community-session':login.data.community_session};
+ const ids=[];
+ for(let i=0;i<20;i++){
+  const id=`${fixed}-${randomUUID()}`;ids.push(id);
+  await handle({action:'create',id,title:`글 ${i}`,body:`본문 ${i}`},headers);
+ }
+ await handle({action:'pin',id:ids[0],enabled:true},headers);
+ await handle({action:'edit',id:ids[1],mutationId:`${fixed}-${randomUUID()}`,title:'수정됨',body:'수정 본문'},headers);
+ gets=0;lists=0;
+ const listed=(await handle({action:'list'},headers)).data;
+ assert.equal(listed.posts.length,20);
+ assert.equal(listed.posts[0].pinned,true);
+ assert.ok(listed.posts.some(p=>p.id===ids[1]&&p.title==='수정됨'));
+ // 1 session get + 20 post gets + 1 revision get = 22 gets; 1 posts list + 1 pins list + 1 revisions list = 3 lists.
+ assert.ok(lists<=4,`expected <=4 blob.list calls, got ${lists}`);
+ assert.ok(gets<=24,`expected <=24 blob.get calls, got ${gets}`);
+});

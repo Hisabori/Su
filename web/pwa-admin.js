@@ -38,7 +38,7 @@ async function load(append=false){
  const rows=data.records??data.posts??data.reports??[];
  if(!rows.length&&!append)text($('items'),'p','표시할 기록이 없습니다.');
  for(const row of rows){const card=document.createElement('article');$('items').append(card);
-  if(view==='access'){text(card,'strong',row.name??row.user_name??('사용자 '+row.user_id));text(card,'p',row.at??'');text(card,'p',[row.kind,row.platform].filter(Boolean).join(' · '));}
+  if(view==='access'){text(card,'strong',row.name??row.user_name??('사용자 '+row.user_id));text(card,'p',row.at??'');const meta=[row.kind,row.client??row.platform,row.os&&row.os!=='unknown'?row.os:null,row.browser&&row.browser!=='other'?row.browser:null].filter((v,i,a)=>v&&a.indexOf(v)===i);text(card,'p',meta.join(' · '));}
   if(view==='posts'){text(card,'h3',row.title);text(card,'p',row.body);text(card,'p',row.author);for(const [label,kind,enabled] of [['숨기기','hide',true],['숨김 해제','hide',false],['공지 고정','pin',true],['고정 해제','pin',false]])action(card,label,async()=>{if(!confirm(label+'를 적용할까요?'))return;await request('pwa_admin_'+kind,{id:row.id,enabled});message(label+' 완료');});}
   if(view==='reports'){text(card,'strong','게시글 '+row.postId);text(card,'p',row.reason);text(card,'p',row.reporter);action(card,'처리 완료',async()=>{if(!confirm('이 신고를 처리 완료할까요?'))return;await request('pwa_admin_resolve',{key:row.key});await load();});}
  }

@@ -91,7 +91,9 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[]}){
    if(body.action==='pwa_admin_posts'){
     if(body.cursor!=null&&(typeof body.cursor!=='string'||body.cursor.length>2048))fail(400,'목록 위치를 확인해 주세요.');
     const page=await blob.list({prefix:'community/posts/',limit:20,...(body.cursor?{cursor:body.cursor}:{})});
-    const posts=(await Promise.all(page.blobs.map(item=>read(item.pathname)))).filter(Boolean);
+    const values=[];
+    for(let i=0;i<page.blobs.length;i+=10)values.push(...await Promise.all(page.blobs.slice(i,i+10).map(item=>read(item.pathname))));
+    const posts=values.filter(Boolean);
     return {status:200,data:{posts:posts.map(p=>publicPost(p,session.userId)),cursor:page.hasMore?page.cursor:null}};
    }
    const actions={pwa_admin_reports:'reports',pwa_admin_resolve:'report_resolve',pwa_admin_hide:'hide',pwa_admin_pin:'pin'};
@@ -104,11 +106,10 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[]}){
   if(body.action==='list'){
    if(body.cursor!=null&&(typeof body.cursor!=='string'||body.cursor.length>2048))fail(400,'목록 위치를 확인해 주세요.');
    const result=await blob.list({prefix:'community/posts/',limit:20,...(body.cursor?{cursor:body.cursor}:{})});
-   const values=await Promise.all(result.blobs.map(item=>read(item.pathname)));
+   const values=[];
+   for(let i=0;i<result.blobs.length;i+=10)values.push(...await Promise.all(result.blobs.slice(i,i+10).map(item=>read(item.pathname))));
    const posts=values.filter(Boolean).sort((a,b)=>b.createdAt-a.createdAt);
-   const decorated=(await Promise.all(posts.map(p=>features.decorate(p,session)))).filter(Boolean);
-   const pinned=body.cursor?[]:await features.notices(session);
-   const combined=[...pinned,...decorated.filter(p=>!pinned.some(n=>n.id===p.id))];
+   const combined=await features.buildList(posts,session,{includeNotices:!body.cursor});
    return {status:200,data:{posts:combined,me:{name:session.name,isAdmin:features.admin(session)},cursor:result.hasMore?result.cursor:null}};
   }
   if(body.action==='create'){

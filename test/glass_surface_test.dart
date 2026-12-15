@@ -18,7 +18,9 @@ void main() {
     expect(find.byType(Card), findsOneWidget);
     await tester.pumpWidget(app(AppStyle.theme()));
     await tester.pumpAndSettle();
-    expect(find.byType(BackdropFilter), findsOneWidget);
+    // iOS 27 default mode keeps content cards stable without BackdropFilter.
+    expect(find.byType(BackdropFilter), findsNothing);
+    expect(find.byType(GlassSurface), findsOneWidget);
     await tester.pumpWidget(app(AppStyle.legacyTheme()));
     await tester.pumpAndSettle();
     expect(find.byType(BackdropFilter), findsOneWidget);

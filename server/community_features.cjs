@@ -13,20 +13,118 @@ function createFeatures({blob,read,write,postPath,publicPost,fail,now,adminIds=[
  const prefix=id=>`community/activity/${hash(id)}/`;
  const marker=(kind,id)=>`community/${kind}/${hash(id)}.json`;
  const cursor=value=>{if(value!=null&&(typeof value!=='string'||value.length>2048))fail(400,'목록 위치를 확인해 주세요.');return value?{cursor:value}:{};};
+ async function readChunked(paths,size=10){
+  const rows=[];
+  for(let i=0;i<paths.length;i+=size)rows.push(...await Promise.all(paths.slice(i,i+size).map(p=>read(p))));
+  return rows;
+ }
+ async function listSet(listPrefix){
+  const r=await blob.list({prefix:listPrefix,limit:1000});
+  return r.hasMore?null:new Set(r.blobs.map(b=>b.pathname));
+ }
+ async function latestRevisions(kind){
+  const base=`community/revisions/${kind}/`;
+  const r=await blob.list({prefix:base,limit:1000});
+  if(r.hasMore)return null;
+  const latest=new Map();
+  for(const pathname of r.blobs.map(b=>b.pathname).sort()){
+   const rest=pathname.slice(base.length),slash=rest.indexOf('/');
+   if(slash<=0)continue;
+   const key=rest.slice(0,slash);
+   if(!latest.has(key))latest.set(key,pathname);
+  }
+  return latest;
+ }
  async function once(path,value){try{await write(path,value);}catch(e){if(!await read(path))throw e;}}
- async function revision(kind,id){const r=await blob.list({prefix:`community/revisions/${kind}/${hash(id)}/`,limit:1});return r.blobs.length?await read(r.blobs[0].pathname):null;}
- async function revised(kind,p,parent=''){return {...p,...await revision(kind,parent+p.id)};}
- async function visible(id,s){const raw=await read(postPath(id));const p=raw?await revised('posts',raw):null;if(!p||(!admin(s)&&await read(marker('hidden',id))))fail(404,'삭제되었거나 볼 수 없는 글입니다.');return p;}
- async function decorate(p,s){if(!admin(s)&&await read(marker('hidden',p.id)))return null;return {...publicPost(await revised('posts',p),s.userId),pinned:!!await read(marker('pins',p.id))};}
- async function notices(s){const r=await blob.list({prefix:'community/pins/',limit:10});const marks=await Promise.all(r.blobs.map(b=>read(b.pathname)));const values=await Promise.all(marks.filter(Boolean).map(m=>read(postPath(m.postId))));return (await Promise.all(values.filter(Boolean).map(p=>decorate(p,s)))).filter(Boolean);}
- async function reactions(id,s){const r=await blob.list({prefix:prefix(id)+'likes/',limit:1000});return {likes:r.blobs.length,likesMore:!!r.hasMore,liked:!!await read(prefix(id)+`likes/${s.userId}.json`)};}
+ async function revision(kind,id,revMap){
+  if(revMap){const latest=revMap.get(hash(id));return latest?await read(latest):null;}
+  const r=await blob.list({prefix:`community/revisions/${kind}/${hash(id)}/`,limit:1});
+  if(!r.blobs.length)return null;
+  const sorted=r.blobs.map(b=>b.pathname).sort();
+  return await read(sorted[0]);
+ }
+ async function revised(kind,p,parent='',revMap=null){return {...p,...await revision(kind,parent+p.id,revMap)};}
+ async function visibleState(id,s){
+  const [raw,isHidden]=await Promise.all([read(postPath(id)),read(marker('hidden',id)).then(Boolean)]);
+  if(!raw||(!admin(s)&&isHidden))fail(404,'삭제되었거나 볼 수 없는 글입니다.');
+  const post=await revised('posts',raw);
+  return {post,isHidden};
+ }
+ async function visible(id,s){return (await visibleState(id,s)).post;}
+ async function decorate(p,s,{hiddenSet=null,pinnedSet=null,revMap=null}={}){
+  if(!admin(s)){
+   const hiddenPath=marker('hidden',p.id);
+   const isHidden=hiddenSet?hiddenSet.has(hiddenPath):!!await read(hiddenPath);
+   if(isHidden)return null;
+  }
+  const pinPath=marker('pins',p.id);
+  const [updated,pinned]=await Promise.all([
+   revised('posts',p,'',revMap),
+   pinnedSet?Promise.resolve(pinnedSet.has(pinPath)):read(pinPath).then(Boolean),
+  ]);
+  return {...publicPost(updated,s.userId),pinned};
+ }
+ async function buildList(posts,s,{includeNotices=true}={}){
+  if(!posts.length&&!includeNotices)return [];
+  const pinsList=await blob.list({prefix:'community/pins/',limit:100});
+  if(!posts.length&&!pinsList.blobs.length)return [];
+  const [hiddenSet,revMap]=await Promise.all([
+   admin(s)?Promise.resolve(null):listSet('community/hidden/'),
+   latestRevisions('posts'),
+  ]);
+  const pinnedSet=pinsList.hasMore?null:new Set(pinsList.blobs.map(b=>b.pathname));
+  const opts={hiddenSet,pinnedSet,revMap};
+  const decorated=[];
+  for(let i=0;i<posts.length;i+=10){
+   decorated.push(...(await Promise.all(posts.slice(i,i+10).map(p=>decorate(p,s,opts)))).filter(Boolean));
+  }
+  if(!includeNotices||!pinsList.blobs.length)return decorated;
+  const byHash=new Map(decorated.map(p=>[hash(p.id),p]));
+  const pinBlobs=pinsList.blobs.slice(0,10);
+  const missingPinPaths=[];
+  for(const b of pinBlobs){
+   const key=b.pathname.slice('community/pins/'.length,-5);
+   if(!byHash.has(key))missingPinPaths.push(b.pathname);
+  }
+  const extraByHash=new Map();
+  if(missingPinPaths.length){
+   const marks=(await readChunked(missingPinPaths)).filter(Boolean);
+   const rawPinned=(await readChunked(marks.map(m=>postPath(m.postId)))).filter(Boolean);
+   const decPinned=(await Promise.all(rawPinned.map(p=>decorate(p,s,opts)))).filter(Boolean);
+   for(const p of decPinned)extraByHash.set(hash(p.id),p);
+  }
+  const pinned=[];
+  for(const b of pinBlobs){
+   const key=b.pathname.slice('community/pins/'.length,-5);
+   const found=byHash.get(key)||extraByHash.get(key);
+   if(found)pinned.push(found);
+  }
+  const pinnedIds=new Set(pinned.map(n=>n.id));
+  return [...pinned,...decorated.filter(p=>!pinnedIds.has(p.id))];
+ }
+ async function notices(s){return buildList([],s,{includeNotices:true});}
+ async function reactions(id,s){
+  const r=await blob.list({prefix:prefix(id)+'likes/',limit:1000});
+  const ownPath=prefix(id)+`likes/${s.userId}.json`;
+  const liked=r.hasMore?!!await read(ownPath):r.blobs.some(x=>x.pathname===ownPath);
+  return {likes:r.blobs.length,likesMore:!!r.hasMore,liked};
+ }
  async function handle(b,s){
   if(b.action==='detail'||b.action==='comments'){
-   const post=await visible(b.id,s);
-   const r=await blob.list({prefix:prefix(b.id)+'comments/',limit:20,...cursor(b.cursor)});
-   const rawComments=(await Promise.all(r.blobs.map(x=>read(x.pathname)))).filter(Boolean);
-   const comments=(await Promise.all(rawComments.map(c=>revised('comments',c,b.id+'/')))).map(c=>({id:c.id,body:c.body,author:c.author,createdAt:c.createdAt,updatedAt:c.updatedAt??null,mine:c.ownerId===s.userId}));
-   return {status:200,data:{post:{...await decorate(post,s),image:post.image??null,hidden:admin(s)&&!!await read(marker('hidden',b.id))},comments,cursor:r.hasMore?r.cursor:null,...await reactions(b.id,s),isAdmin:admin(s)}};
+   const {post,isHidden}=await visibleState(b.id,s);
+   const [pinned,r,react]=await Promise.all([
+    read(marker('pins',b.id)).then(Boolean),
+    blob.list({prefix:prefix(b.id)+'comments/',limit:20,...cursor(b.cursor)}),
+    reactions(b.id,s),
+   ]);
+   const rawComments=(await readChunked(r.blobs.map(x=>x.pathname))).filter(Boolean);
+   const commentRevMap=rawComments.length?await latestRevisions('comments'):null;
+   const comments=[];
+   for(let i=0;i<rawComments.length;i+=10){
+    const batch=await Promise.all(rawComments.slice(i,i+10).map(c=>revised('comments',c,b.id+'/',commentRevMap)));
+    for(const c of batch)comments.push({id:c.id,body:c.body,author:c.author,createdAt:c.createdAt,updatedAt:c.updatedAt??null,mine:c.ownerId===s.userId});
+   }
+   return {status:200,data:{post:{...publicPost(post,s.userId),pinned,image:post.image??null,hidden:admin(s)&&isHidden},comments,cursor:r.hasMore?r.cursor:null,...react,isAdmin:admin(s)}};
   }
   if(b.action==='edit'||b.action==='comment_edit'){
    const p=await visible(b.id,s);
@@ -87,6 +185,6 @@ function createFeatures({blob,read,write,postPath,publicPost,fail,now,adminIds=[
   }
   return null;
  }
- return {handle,decorate,notices,admin};
+ return {handle,decorate,buildList,notices,admin};
 }
 module.exports={createFeatures,validateImage};
