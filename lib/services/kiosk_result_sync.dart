@@ -109,6 +109,111 @@ class KioskResultSync {
     };
   }
 
+  static bool matchesRequest(
+      Map<String, dynamic> result, Map<String, dynamic> body, String day) {
+    for (final field in [
+      'user_id',
+      'work_id',
+      'process_version_id',
+      'work_date',
+      'work_minutes',
+      'rest_minutes'
+    ]) {
+      if (result[field] != body[field]) return false;
+    }
+    for (final pair in [
+      ['actual_start_time', 'start_time'],
+      ['actual_end_time', 'end_time']
+    ]) {
+      final raw = result[pair[0]];
+      final normalized = raw is String && raw.length == 8 ? '$day $raw' : raw;
+      if (normalized != body[pair[1]]) return false;
+    }
+    try {
+      return jsonEncode(jsonDecode('${result['result_json']}')) ==
+          body['result_json'];
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> hasPending(int? userId) async {
+    if (!KioskSyncScope.allows(userId)) return false;
+    try {
+      return await store.read(pendingKeyFor(userId!)) != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<String> recoverPending(int userId) async {
+    if (!KioskSyncScope.allows(userId) || await api.tokens.userId() != userId) {
+      return '현재 로그인한 계정의 복구만 확인할 수 있습니다.';
+    }
+    return (await withKioskSyncLock(userId, () => _recoverPending(userId))) ??
+        '동기화 잠금을 확인하지 못했습니다.';
+  }
+
+  Future<String> _recoverPending(int userId) async {
+    if (_busy) return '이전 점검의 관리자 저장을 확인 중입니다.';
+    _busy = true;
+    final operationKey = pendingKeyFor(userId);
+    try {
+      final raw = await store.read(operationKey);
+      if (raw == null) return '복구 확인이 필요한 대기 작업이 없습니다.';
+      final Map<String, dynamic> journal;
+      final List<Map<String, dynamic>> before;
+      final Map<String, dynamic> request;
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is! Map ||
+            decoded['before'] is! List ||
+            decoded['request'] is! Map) {
+          throw const FormatException('Invalid recovery journal');
+        }
+        journal = Map<String, dynamic>.from(decoded);
+        before = (journal['before'] as List)
+            .map((r) => Map<String, dynamic>.from(r as Map))
+            .toList();
+        request = Map<String, dynamic>.from(journal['request'] as Map);
+      } catch (_) {
+        return '저장된 복구 정보를 해석하지 못했습니다. 기기 백업을 보존합니다.';
+      }
+      final day = request['work_date'];
+      if (request['user_id'] != userId ||
+          day is! String ||
+          !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(day)) {
+        return '저장된 복구 정보의 사용자·날짜가 일치하지 않습니다.';
+      }
+      final current = await api.ownKioskResults(day, userId: userId);
+      if (fingerprint(current) == fingerprint(before)) {
+        await store.delete(operationKey);
+        return '서버에 기존 근무 기록이 그대로 보존되어 있어 동기화 잠금을 해제했습니다.';
+      }
+      if (current.length == 1 && matchesRequest(current.single, request, day)) {
+        await store.delete(operationKey);
+        return '서버에 갱신된 점검 기록이 이미 저장되어 있어 동기화 잠금을 해제했습니다.';
+      }
+      if (current.isEmpty) {
+        final id = await api.submitWorkResult(request);
+        final after = await api.ownKioskResults(day, userId: userId);
+        if (id == null ||
+            after.length != 1 ||
+            after.single['result_id'] != id ||
+            !matchesRequest(after.single, request, day)) {
+          return '백업 재등록 후 서버 대조에 실패했습니다. 복구 백업을 유지합니다.';
+        }
+        await store.delete(operationKey);
+        return '보관된 백업으로 관리자 근무 기록을 복구·대조 완료했습니다.';
+      }
+      return '서버 기록이 백업과 달라 자동 복구하지 않았습니다. 관리자 화면을 확인해 주세요.';
+    } catch (_) {
+      return '복구 확인 중 서버 연결에 실패했습니다. 백업은 유지됩니다.';
+    } finally {
+      _busy = false;
+    }
+  }
+
   Future<String?> sync(DeviceReading reading,
       {required bool workActive}) async {
     if (!KioskSyncScope.allows(reading.userId) ||
@@ -173,33 +278,11 @@ class KioskResultSync {
       final id =
           await api.submitWorkResult(body); // Never retry on uncertainty.
       final after = await api.ownKioskResults(day, userId: reading.userId);
-      if (id == null || after.length != 1 || after.single['result_id'] != id) {
-        throw ApiFailure('재등록 결과 확인 실패');
-      }
-      final result = after.single;
-      for (final field in [
-        'user_id',
-        'work_id',
-        'process_version_id',
-        'work_date',
-        'work_minutes',
-        'rest_minutes'
-      ]) {
-        if (result[field] != body[field]) throw ApiFailure('재등록 데이터 대조 실패');
-      }
-      for (final pair in [
-        ['actual_start_time', 'start_time'],
-        ['actual_end_time', 'end_time']
-      ]) {
-        final raw = result[pair[0]];
-        if ((raw is String && raw.length == 8 ? '$day $raw' : raw) !=
-            body[pair[1]]) {
-          throw ApiFailure('재등록 근무시간 대조 실패');
-        }
-      }
-      if (jsonEncode(jsonDecode(result['result_json'] as String)) !=
-          body['result_json']) {
-        throw ApiFailure('재등록 점검 데이터 대조 실패');
+      if (id == null ||
+          after.length != 1 ||
+          after.single['result_id'] != id ||
+          !matchesRequest(after.single, body, day)) {
+        throw ApiFailure('재등록 데이터 대조 실패');
       }
       await store.delete(operationKey);
       return '${reading.percentLabel} 관리자 기록 저장·대조 완료';

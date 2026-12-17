@@ -2,37 +2,51 @@
   "flutter": "3.47.7",
   "dart": "3.13.5",
   "source_apk_dart": "3.8.1",
+  "version": "1.31.0+62",
+  "node_package_version": "1.7.0",
+  "verified_at": "2026-12-17",
   "analyze": "passed",
+  "flutter_tests_passed": 166,
+  "node_tests_passed": 62,
+  "web_build": "passed",
   "live_account_tests": "not_run",
   "physical_iphone_tests": "not_run",
-  "server_contract_source": "APK AOT ARM64 analysis",
-  "version": "1.4.1+12",
-  "tests_passed": 27,
+  "speech_real_device_listening": "not_run",
+  "server_contract_source": "APK AOT ARM64 analysis + public portal JS verification",
+  "live_production_probe": {
+    "checked_at": "2026-12-17",
+    "app_shell": "200 OK",
+    "maintenance": "200 OK (active: false)",
+    "community_auth_gate": "401 OK (no-store)",
+    "weather_kma": "200 OK (live observation)",
+    "bus_tago": "503 BUS-KEY-UNREGISTERED (requires approved TAGO_SERVICE_KEY in Vercel)"
+  },
+  "storage_backends": {
+    "default": "auto (Supabase PostgREST suho_kv when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY are set, else Vercel Blob)",
+    "community_list_n_plus_1": "eliminated via batched pins/hidden/revisions list",
+    "access_write_preliminary_read": "eliminated via atomic allowOverwrite:false put",
+    "collector_retention_pruning": "7-day cutoff skips expired reads and prunes expired blobs"
+  },
+  "kiosk_result_sync": {
+    "scope": "authenticated owner + server-confirmed assignedWorkers work_id + single same-day completed result",
+    "pending_lock_recovery": "explicit server read-back reconciliation for intact, completed, deleted-only, and conflicting states; automatic blind retries remain blocked"
+  },
   "stability_checks": [
     "concurrent local writes",
     "pending history retention",
     "deduplicated submission",
     "receipt survives history failure",
-    "confirmed result cannot downgrade"
+    "confirmed result cannot downgrade",
+    "kiosk sync journal backup and explicit server reconciliation"
   ],
-  "web_build": "passed",
   "browser_mock_flow": "passed: login, answer, refresh resume, result once, history, offline shell",
   "pwa_installability": "passed: Chromium regular profile, zero installability errors",
   "passkey_mode": "device-local WebAuthn PRF session vault; not server account passkeys",
   "passkey_virtual_authenticator": "passed: PRF roundtrip, reload lock, cross-account rejection, tamper rejection, cancel, unsupported PRF",
   "passkey_browser_ui": "passed: enrollment, legacy cleanup, lock, unlock, server expiry rejection, refresh, disable",
   "native_ipa_passkeys": "not_supported",
-  "login_ui_source": "APK AOT layout/colors and original assets; partial visual restoration, not pixel-identical",
-  "status_ui_source": "APK AppMessageScreenLayout, WorkStatusScreen and ResultScreen AOT: logo, portrait/landscape grouping, message colors and recovered copy; partial reconstruction",
   "pwa_update": "explicit consent before activation; waiting worker banner; no automatic reload",
-  "question_ui_source": "Two user-supplied original Android screenshots, original APK rabbit/turtle/icons, actual question counts, real TTS/speech status",
-  "kiosk_ui_source": "User-supplied Android kiosk status screenshot; assigned API kiosk values; missing capacity preserved as unknown",
   "completion_recovery": "confirmed user/assignment/day receipt only; no automatic checkout; no restart on reload",
-  "login_denials": "original APK ret 2/3/4/5/6 meanings restored; server authorization unchanged",
-  "completion_layout_checks": "pending CI: reference layout actions and Korean AM/PM",
   "checkout_behavior": "server logout and credential cleanup, remain on completion, in-memory read-only history",
-  "completion_ui_source": "User-supplied original Android completion screenshot; login name and saved result timestamps",
-  "speech_unit_checks": "passed locally: Korean preference, rate, sentence pause, decimal preservation, cancellation, autoplay rejection, missing voices",
-  "speech_native_and_ui_checks": "pending CI",
-  "speech_real_device_listening": "not_run"
+  "speech_unit_checks": "passed locally: Korean preference, rate, sentence pause, decimal preservation, cancellation, autoplay rejection, missing voices"
 }

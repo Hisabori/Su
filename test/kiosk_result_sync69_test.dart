@@ -307,4 +307,111 @@ void main() {
     expect(await service.sync(reading(user: 31), workActive: false), isNull);
     expect(await service.sync(reading(), workActive: true), contains('근무 완료'));
   });
+
+  test(
+      'recoverPending reconciles intact, completed, deleted-only, and conflicting server states',
+      () async {
+    // 1. Delete failed before reaching server: original row still intact -> clears lock without writes.
+    {
+      final store = MemoryStore();
+      var rows = [row()];
+      var failDelete = true, creates = 0;
+      final api = ApiService(
+          tokens: MemorySession()
+            ..id = 69
+            ..token = 'mock',
+          client: MockClient((request) async {
+            if (request.url.path.endsWith('list_work_result')) {
+              return http.Response(jsonEncode({'ret': 1, 'results': rows}), 200,
+                  headers: {'content-type': 'application/json; charset=utf-8'});
+            }
+            if (request.url.path.endsWith('delete_work_result_manual') &&
+                failDelete) {
+              throw http.ClientException('disconnect before delete');
+            }
+            creates++;
+            return http.Response('{"ret":1,"result_id":2000}', 200);
+          }));
+      final service = KioskResultSync(api, store: store);
+      await service.sync(reading(), workActive: false);
+      expect(await service.hasPending(69), isTrue);
+      expect(await service.recoverPending(69), contains('그대로 보존'));
+      expect(creates, 0);
+      expect(await service.hasPending(69), isFalse);
+    }
+
+    // 2. Delete succeeded on server, create disconnected -> recoverPending restores from journal once.
+    {
+      final store = MemoryStore();
+      var rows = [row()];
+      var failCreate = true, creates = 0;
+      final api = ApiService(
+          tokens: MemorySession()
+            ..id = 69
+            ..token = 'mock',
+          client: MockClient((request) async {
+            final body = jsonDecode(request.body) as Map<String, dynamic>;
+            if (request.url.path.endsWith('list_work_result')) {
+              return http.Response(jsonEncode({'ret': 1, 'results': rows}), 200,
+                  headers: {'content-type': 'application/json; charset=utf-8'});
+            }
+            if (request.url.path.endsWith('delete_work_result_manual')) {
+              rows = [];
+              return http.Response('{"ret":1}', 200);
+            }
+            if (failCreate) {
+              throw http.ClientException('disconnect after delete');
+            }
+            creates++;
+            rows = [
+              {
+                ...body,
+                'result_id': 2069,
+                'actual_start_time': body['start_time'],
+                'actual_end_time': body['end_time']
+              }
+            ];
+            return http.Response('{"ret":1,"result_id":2069}', 200);
+          }));
+      final service = KioskResultSync(api, store: store);
+      await service.sync(reading(), workActive: false);
+      expect(rows, isEmpty);
+      expect(await service.hasPending(69), isTrue);
+      failCreate = false;
+      expect(await service.recoverPending(69), contains('복구·대조 완료'));
+      expect(creates, 1);
+      expect(rows.length, 1);
+      expect(await service.hasPending(69), isFalse);
+      expect(await store.read(KioskResultSync.backupKey), isNotNull);
+    }
+
+    // 3. External edit on server -> keeps pending lock and backup intact without overwriting.
+    {
+      final store = MemoryStore();
+      var rows = [row()];
+      var deleted = false;
+      final api = ApiService(
+          tokens: MemorySession()
+            ..id = 69
+            ..token = 'mock',
+          client: MockClient((request) async {
+            if (request.url.path.endsWith('list_work_result')) {
+              return http.Response(jsonEncode({'ret': 1, 'results': rows}), 200,
+                  headers: {'content-type': 'application/json; charset=utf-8'});
+            }
+            if (!deleted) {
+              deleted = true;
+              rows = [
+                {...row(), 'work_minutes': 99}
+              ];
+              throw http.ClientException('disconnect');
+            }
+            fail('must not write when server record differs');
+          }));
+      final service = KioskResultSync(api, store: store);
+      await service.sync(reading(), workActive: false);
+      expect(await service.recoverPending(69), contains('자동 복구하지 않았습니다'));
+      expect(await service.hasPending(69), isTrue);
+    }
+  });
 }

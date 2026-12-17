@@ -97,3 +97,19 @@ test('collector treats overflowing percentages as unknown instead of a valid sam
  const r=(await s.handle({action:'device_sample'},a.headers)).data.reading;
  assert.equal(r.error_code,'DVC-103');assert.equal(s.calls,2);
 });
+test('collector prunes samples older than 7 days without reading their payloads',async()=>{
+ const s=setup(),a=await s.connect('a');
+ const hash=createHash('sha256').update(JSON.stringify(['partner','7'])).digest('hex');
+ const expiredAt=s.time-8*86400000;
+ const expiredKey=`collectors/v1/${hash}/${String(9999999999999-expiredAt).padStart(13,'0')}.json`;
+ s.objects.set(expiredKey,{partner:'partner',kiosk:'7',at:new Date(expiredAt).toISOString(),current:100,capacity:1000});
+ const history=(await s.handle({action:'device_history'},a.headers)).data;
+ assert.equal(history.records.length,0);
+ assert.equal(history.cursor,null);
+ assert.equal(s.objects.has(expiredKey),false);
+ // Hourly sweep during a new device_sample also prunes expired entries.
+ const secondExpiredKey=`collectors/v1/${hash}/${String(9999999999999-(expiredAt-600000)).padStart(13,'0')}.json`;
+ s.objects.set(secondExpiredKey,{partner:'partner',kiosk:'7',at:new Date(expiredAt-600000).toISOString(),current:50,capacity:1000});
+ await s.handle({action:'device_sample'},a.headers);
+ assert.equal(s.objects.has(secondExpiredKey),false);
+});

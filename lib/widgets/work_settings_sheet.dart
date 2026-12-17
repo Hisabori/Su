@@ -20,6 +20,7 @@ class WorkSettingsSheet extends StatefulWidget {
   final double speechSpeed;
   final bool canReplayQuestion;
   final bool pwaAdmin;
+  final bool kioskSyncPending;
   final bool checkedOut;
   final List<Map<String, dynamic>> completedHistory;
   final bool Function() isAccessRecording;
@@ -31,6 +32,7 @@ class WorkSettingsSheet extends StatefulWidget {
   final Future<void> Function() onStopAudio;
   final VoidCallback onReplayQuestion;
   final VoidCallback onOpenDeviceHistory;
+  final Future<bool> Function()? onRecoverKioskSync;
   final VoidCallback onOpenCommunity;
   final VoidCallback onLockApp;
   final VoidCallback onLogout;
@@ -45,6 +47,7 @@ class WorkSettingsSheet extends StatefulWidget {
     required this.speechSpeed,
     required this.canReplayQuestion,
     required this.pwaAdmin,
+    this.kioskSyncPending = false,
     required this.checkedOut,
     required this.completedHistory,
     required this.isAccessRecording,
@@ -56,6 +59,7 @@ class WorkSettingsSheet extends StatefulWidget {
     required this.onStopAudio,
     required this.onReplayQuestion,
     required this.onOpenDeviceHistory,
+    this.onRecoverKioskSync,
     required this.onOpenCommunity,
     required this.onLockApp,
     required this.onLogout,
@@ -69,9 +73,11 @@ class WorkSettingsSheet extends StatefulWidget {
 
 class _WorkSettingsSheetState extends State<WorkSettingsSheet> {
   bool preferenceSaving = false;
+  bool recoveringSync = false;
   late bool autoLoginEnabled = widget.autoLoginEnabled;
   late bool speechEnabled = widget.speechEnabled;
   late double speechSpeed = widget.speechSpeed;
+  late bool kioskSyncPending = widget.kioskSyncPending;
 
   @override
   Widget build(BuildContext context) {
@@ -221,6 +227,29 @@ class _WorkSettingsSheetState extends State<WorkSettingsSheet> {
                   widget.onOpenDeviceHistory();
                 },
               ),
+              if (kioskSyncPending && widget.onRecoverKioskSync != null)
+                ListTile(
+                  leading: const AppSymbol(Icons.restore_outlined),
+                  title: const Text('관리자 동기화 복구 확인'),
+                  subtitle: Text(recoveringSync
+                      ? '서버 기록과 백업을 대조하는 중…'
+                      : '중단된 수거기 점검 갱신을 서버 기록과 대조해 복구합니다.'),
+                  enabled: !recoveringSync && !widget.checkedOut,
+                  onTap: () async {
+                    setState(() => recoveringSync = true);
+                    var stillPending = kioskSyncPending;
+                    try {
+                      stillPending = await widget.onRecoverKioskSync!();
+                    } finally {
+                      if (mounted) {
+                        setState(() {
+                          recoveringSync = false;
+                          kioskSyncPending = stillPending;
+                        });
+                      }
+                    }
+                  },
+                ),
               if (widget.pwaAdmin)
                 ListTile(
                   leading: const AppSymbol(Icons.admin_panel_settings_outlined),

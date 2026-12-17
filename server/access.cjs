@@ -35,8 +35,7 @@ function createAccess({blob,fetcher=fetch,now=Date.now,adminIds=[]}) {
   const entry={event_id:eventId,user_id:identity.userId,name:identity.name,at:new Date(at).toISOString(),kind,client:client(platform),source:kind==='password_login'?'verified_login':identity.source||'verified_session',trace:/^[a-f0-9]{32}$/.test(trace||'')?trace:null,...agentDetails(agent,platform)};
   let stored=true;
   try {
-   const existing=await read(path);
-   if(!existing)await blob.put(path,JSON.stringify(entry),{access:'private',contentType:'application/json',addRandomSuffix:false,allowOverwrite:false});
+   await blob.put(path,JSON.stringify(entry),{access:'private',contentType:'application/json',addRandomSuffix:false,allowOverwrite:false});
   }catch {
    try {stored=!!await read(path);}catch {stored=false;}
   }

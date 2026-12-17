@@ -1,6 +1,7 @@
-const blob=require('@vercel/blob');
+const vercelBlob=require('@vercel/blob');
+const {createStorage}=require('../server/storage.cjs');
 const {createMaintenance}=require('../server/maintenance.cjs');
-const maintenance=createMaintenance({blob});
+const maintenance=createMaintenance({blob:createStorage({blob:vercelBlob})});
 // Public availability flag only; never expose environment values or user data.
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'private, no-store');

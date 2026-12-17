@@ -166,6 +166,10 @@ extension _WorkScreenDevice on _WorkScreenState {
           try {
             adminCheckNotice =
                 await kioskResultSync.sync(reading, workActive: false);
+            final stillPending = await kioskResultSync.hasPending(user);
+            if (mounted && sessionUser == user) {
+              updateState(() => kioskSyncPending = stillPending);
+            }
           } finally {
             adminSyncing = false;
           }
@@ -269,6 +273,31 @@ extension _WorkScreenDevice on _WorkScreenState {
       notice(e is ApiFailure ? e.message : '기기 현황을 불러오지 못했습니다.');
     } finally {
       if (mounted) releaseMedia();
+    }
+  }
+
+  Future<bool> recoverKioskSync() async {
+    final user = sessionUser;
+    if (user == null || checkedOut || checkingOut) return kioskSyncPending;
+    if (adminSyncing || saving || (started && !complete)) {
+      notice('근무 진행 또는 저장 중에는 복구를 실행할 수 없습니다.');
+      return kioskSyncPending;
+    }
+    adminSyncing = true;
+    try {
+      final message = await kioskResultSync.recoverPending(user);
+      final stillPending = await kioskResultSync.hasPending(user);
+      if (mounted && sessionUser == user) {
+        updateState(() {
+          kioskSyncPending = stillPending;
+          adminCheckNotice = message;
+        });
+        updateWorkCheckNotice();
+        notice(message);
+      }
+      return stillPending;
+    } finally {
+      adminSyncing = false;
     }
   }
 }

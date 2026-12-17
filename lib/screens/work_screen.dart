@@ -63,6 +63,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
   late final kioskResultSync = KioskResultSync(api);
   String? adminCheckNotice;
   bool adminSyncing = false;
+  bool kioskSyncPending = false;
   bool get adminSyncBlocksSession {
     if (!adminSyncing) return false;
     notice('관리자 점검 저장을 확인 중입니다. 완료 후 다시 시도해 주세요.');
@@ -246,6 +247,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
       tts.speed = await preferences.speechSpeed();
       autoLoginEnabled = await preferences.autoLoginEnabled();
       sessionUser = await api.tokens.userId();
+      kioskSyncPending = await kioskResultSync.hasPending(sessionUser);
       if (!accessStarted) {
         accessStarted = true;
         unawaited(recordAccess());

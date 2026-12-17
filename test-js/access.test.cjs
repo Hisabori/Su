@@ -82,3 +82,19 @@ test('direct-login tokens need original-server validation and explicit signed us
  assert.equal([...objects.values()][0].source,'validated_token_claim');
  await assert.rejects(access.handle({...request,event_id:randomUUID()},{authorization:`Bearer ${token({sub:999,id:999})}`}),e=>e.code==='ACC-002');
 });
+test('new access events write directly without a preliminary blob get, reading only on conflict',async()=>{
+ let gets=0,puts=0;
+ const objects=new Map();
+ const blob={
+  get:async key=>{gets++;return objects.has(key)?{statusCode:200,stream:new Response(JSON.stringify(objects.get(key))).body}:null;},
+  put:async(key,value)=>{puts++;if(objects.has(key))throw Error('exists');objects.set(key,JSON.parse(value));},
+ };
+ const access=createAccess({blob,fetcher:async()=>Response.json({ret:1,user_id:31,name:'정훈'})});
+ const event_id=randomUUID(),headers={authorization:'Bearer t-31'};
+ assert.equal((await access.handle({action:'open',event_id,client:'web'},headers)).data.access_recorded,true);
+ assert.equal(puts,1);
+ assert.equal(gets,0);
+ assert.equal((await access.handle({action:'open',event_id,client:'web'},headers)).data.access_recorded,true);
+ assert.equal(puts,2);
+ assert.equal(gets,1);
+});
