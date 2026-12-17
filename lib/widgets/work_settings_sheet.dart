@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../screens/diagnostic_log_screen.dart';
 import '../screens/passkey_screen.dart';
 import '../screens/result_log_screen.dart';
+import '../screens/service_log_screen.dart';
 import '../services/app_preferences.dart';
 import '../services/passkey_service.dart';
 import '../theme/appearance_mode_picker.dart';
@@ -327,6 +328,17 @@ class _WorkSettingsSheetState extends State<WorkSettingsSheet> {
                         },
                   icon: const AppSymbol(Icons.refresh),
                 ),
+              ),
+              ListTile(
+                leading: const AppSymbol(Icons.monitor_heart_outlined),
+                title: const Text('서비스 로그'),
+                subtitle: const Text('구동·인증·근무 상태 이력 및 연결 점검'),
+                onTap: () {
+                  final navigator = Navigator.of(context);
+                  navigator.pop();
+                  navigator.push(MaterialPageRoute<void>(
+                      builder: (_) => const ServiceLogScreen()));
+                },
               ),
               ListTile(
                 title: const Text('진단 기록'),

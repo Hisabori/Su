@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import '../widgets/ios_controls.dart';
 import '../widgets/app_activity_indicator.dart';
 import '../models/work_hours.dart';
@@ -15,6 +16,50 @@ import '../widgets/completion_panel.dart' show completionTime;
 class ResultLogScreen extends StatefulWidget {
   const ResultLogScreen({super.key, this.readOnlyRecords});
   final List<Map<String, dynamic>>? readOnlyRecords;
+
+  static String formatRecordSummary(Map<String, dynamic> record) {
+    DateTime? parse(Object? v) =>
+        DateTime.tryParse(v?.toString() ?? '')?.toLocal();
+    String fmt(Object? v) {
+      final t = v is DateTime ? v.toLocal() : parse(v);
+      return t == null
+          ? '시각 미확인'
+          : '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')} ${completionTime(t)}';
+    }
+
+    final hours = WorkHours.forDisplay(record);
+    final sent = record['server_submitted'] == true;
+    final receiptFailed = record['receipt_unverified'] == true;
+    final resultId = record['result_id'];
+    final status = sent
+        ? '서버 저장 완료${resultId != null ? ' (#$resultId)' : ''}'
+        : receiptFailed
+            ? '저장 확인표 오류 (재전송 잠금)'
+            : '서버 저장 미확인';
+    final answers = record['answers'] is List
+        ? (record['answers'] as List).whereType<Map>().toList()
+        : const <Map>[];
+    final rests = answers.where((a) => a['answer'] == 'rest').length;
+    final steps = answers.where((a) => a['answer'] != 'rest').toList();
+
+    final buffer = StringBuffer()
+      ..writeln('[수호천사 근무 기록 요약]')
+      ..writeln('업무명: ${record['work_name'] ?? '근무 기록'}')
+      ..writeln('저장 상태: $status')
+      ..writeln(
+          '근무 시간: ${fmt(hours.start)} ~ ${fmt(hours.end)} (${hours.durationLabel})')
+      ..writeln(
+          '앱 응답: ${fmt(record['started_at'])} ~ ${fmt(record['ended_at'])}')
+      ..writeln(
+          '단계 기록: ${steps.length}건${rests > 0 ? ' · 휴식 $rests회' : ''}');
+    for (final item in steps) {
+      final stepName = item['step_name'] ?? '작업 단계';
+      final label = item['answer_label'] ?? item['answer'] ?? '답변 미확인';
+      buffer.writeln('- $stepName: $label');
+    }
+    return buffer.toString().trimRight();
+  }
+
   @override
   State<ResultLogScreen> createState() => _ResultLogScreenState();
 }
@@ -90,6 +135,47 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
     } finally {
       if (mounted) setState(() => sending = false);
     }
+  }
+
+  Future<void> copySummary(Map<String, dynamic> record) async {
+    await Clipboard.setData(
+        ClipboardData(text: ResultLogScreen.formatRecordSummary(record)));
+    if (mounted) {
+      AppNotice.of(context).showSnackBar(
+          const SnackBar(content: Text('근무 기록 요약을 클립보드에 복사했습니다.')));
+    }
+  }
+
+  Widget summaryBanner(List<Map<String, dynamic>> all) {
+    final now = DateTime.now();
+    final monthDays = <String>{};
+    var submitted = 0, pending = 0;
+    for (final r in all) {
+      if (r['server_submitted'] == true) {
+        submitted++;
+      } else {
+        pending++;
+      }
+      final t = date(r['ended_at']) ?? date(r['started_at']);
+      if (t != null && t.year == now.year && t.month == now.month) {
+        monthDays.add('${t.year}-${t.month}-${t.day}');
+      }
+    }
+    Widget chip(String label, Color tone) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: tone.withValues(alpha: .11),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 12, fontWeight: FontWeight.w700, color: tone)),
+        );
+    return Wrap(spacing: 8, runSpacing: 8, children: [
+      chip('이번 달 근무 ${monthDays.length}일', AppStyle.blueOf(context)),
+      chip('서버 저장 $submitted건', AppStyle.mintOf(context)),
+      if (pending > 0) chip('확인 필요 $pending건', AppStyle.coralOf(context)),
+    ]);
   }
 
   DateTime? date(Object? value) =>
@@ -178,6 +264,9 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                       ]))),
               actions: [
                 AppButton.plain(
+                    onPressed: () => copySummary(record),
+                    child: const Text('요약 복사')),
+                AppButton.plain(
                     onPressed: () => Navigator.pop(dialog),
                     child: Text('확인했어요'))
               ],
@@ -224,6 +313,10 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                                         color: AppStyle.blueOf(context),
                                         fontSize: 22,
                                         fontWeight: FontWeight.w800))),
+                            IconButton(
+                                tooltip: '근무 요약 복사',
+                                onPressed: () => copySummary(record),
+                                icon: const AppSymbol(Icons.copy_all_outlined)),
                             if (widget.readOnlyRecords == null &&
                                 !sent &&
                                 !receiptFailed &&
@@ -373,6 +466,10 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                       SizedBox(height: 12),
                       Text('표시 중 ${visible.length}건',
                           style: const TextStyle(fontWeight: FontWeight.w600)),
+                      if (snapshot.data!.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        summaryBanner(snapshot.data!),
+                      ],
                       SizedBox(height: 14),
                       Text('이 기기에 저장된 기록입니다. 저장 미확인 기록은 날짜와 관계없이 표시합니다.',
                           style: TextStyle(color: AppStyle.mutedOf(context))),

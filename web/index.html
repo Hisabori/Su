@@ -21,16 +21,16 @@
     #loading img {width:100px;height:100px;object-fit:contain}
     #pwa-update {position:fixed;bottom:calc(12px + env(safe-area-inset-bottom));left:12px;right:12px;z-index:2147483647;padding:14px;background:#fffffff0;color:#1c1c1e;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 8px 32px #0002;border:1px solid #ffffff80;border-radius:22px;display:flex;gap:12px;align-items:center;font-size:14px}
     #pwa-update button {background:#0867c5;color:white;border:0;border-radius:999px;padding:12px;flex-shrink:0}
-    #reload {color:#1c1c1e;padding:12px;margin:16px;display:none}
+    #reload,#reset-shell {color:#1c1c1e;padding:12px 16px;margin:8px;border-radius:999px;border:1px solid #8886;background:#fff;cursor:pointer;display:none}
     @media (prefers-color-scheme:dark) {
       html,body {background:#101012;color:#f2f2f7}
       #pwa-update {background:#1c1c1e;color:#f2f2f7}
-      #reload {color:#9ad7c2;background:#1c1c1e}
+      #reload,#reset-shell {color:#9ad7c2;background:#1c1c1e}
     }
   </style>
 </head>
 <body>
-  <div id="loading" role="status"><div><img src="mascot.png" alt=""><p id="loading-text">수호천사를 준비하고 있어요.</p><button id="reload" onclick="location.reload()">다시 불러오기</button></div></div>
+  <div id="loading" role="status"><div><img src="mascot.png" alt=""><p id="loading-text">수호천사를 준비하고 있어요.</p><div><button id="reload" onclick="location.reload()">다시 불러오기</button><button id="reset-shell" onclick="window.suhoResetShell&&window.suhoResetShell()">앱 캐시 복구 후 열기</button></div></div></div>
   <noscript>수호천사를 사용하려면 브라우저에서 JavaScript를 켜 주세요.</noscript>
   <script src="passkeys.js"></script>
   <script src="speech.js"></script>

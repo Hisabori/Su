@@ -14,10 +14,54 @@ class DeviceHistoryChart extends StatefulWidget {
 class _DeviceHistoryChartState extends State<DeviceHistoryChart> {
   DeviceReading? selected;
   List<DeviceReading> get records => widget.records;
+  List<DeviceReading> get _ordered =>
+      List<DeviceReading>.of(records)..sort((a, b) => a.at.compareTo(b.at));
+
   @override
   void didUpdateWidget(DeviceHistoryChart oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (selected != null && !records.contains(selected)) selected = null;
+  }
+
+  void _selectAt(double localDx, double maxWidth) {
+    if (records.isEmpty) return;
+    final ordered = _ordered;
+    final width = math.max(1.0, maxWidth - 56);
+    final fraction = ((localDx - 44) / width).clamp(0.0, 1.0);
+    final target = ordered.first.at.millisecondsSinceEpoch +
+        fraction *
+            ordered.last.at.difference(ordered.first.at).inMilliseconds;
+    final nearest = ordered.reduce((a, b) =>
+        (a.at.millisecondsSinceEpoch - target).abs() <=
+                (b.at.millisecondsSinceEpoch - target).abs()
+            ? a
+            : b);
+    if (!identical(selected, nearest)) {
+      setState(() => selected = nearest);
+    }
+  }
+
+  void _stepSelection(int delta) {
+    final ordered = _ordered;
+    if (ordered.isEmpty) return;
+    final currentIndex =
+        selected == null ? -1 : ordered.indexWhere((r) => identical(r, selected));
+    final nextIndex = currentIndex < 0
+        ? (delta >= 0 ? 0 : ordered.length - 1)
+        : (currentIndex + delta).clamp(0, ordered.length - 1);
+    setState(() => selected = ordered[nextIndex]);
+  }
+
+  String _selectedSummary(DeviceReading item) {
+    final local = item.at.toLocal();
+    final stamp =
+        '${local.month}/${local.day} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+    if (item.percent == null) return '$stamp · ${item.percentLabel}';
+    final capacity = item.current != null && item.capacity != null
+        ? ' (${item.current}/${item.capacity})'
+        : '';
+    final state = item.available == false ? ' · 사용 불가' : '';
+    return '$stamp · ${item.percentLabel}$capacity$state';
   }
 
   @override
@@ -36,28 +80,16 @@ class _DeviceHistoryChartState extends State<DeviceHistoryChart> {
                     behavior: HitTestBehavior.opaque,
                     onTapUp: records.isEmpty
                         ? null
-                        : (details) {
-                            final ordered = List<DeviceReading>.of(records)
-                              ..sort((a, b) => a.at.compareTo(b.at));
-                            final width =
-                                math.max(1.0, constraints.maxWidth - 56);
-                            final fraction =
-                                ((details.localPosition.dx - 44) / width)
-                                    .clamp(0.0, 1.0);
-                            final target =
-                                ordered.first.at.millisecondsSinceEpoch +
-                                    fraction *
-                                        ordered.last.at
-                                            .difference(ordered.first.at)
-                                            .inMilliseconds;
-                            final nearest = ordered.reduce((a, b) =>
-                                (a.at.millisecondsSinceEpoch - target).abs() <=
-                                        (b.at.millisecondsSinceEpoch - target)
-                                            .abs()
-                                    ? a
-                                    : b);
-                            setState(() => selected = nearest);
-                          },
+                        : (d) =>
+                            _selectAt(d.localPosition.dx, constraints.maxWidth),
+                    onHorizontalDragStart: records.isEmpty
+                        ? null
+                        : (d) =>
+                            _selectAt(d.localPosition.dx, constraints.maxWidth),
+                    onHorizontalDragUpdate: records.isEmpty
+                        ? null
+                        : (d) =>
+                            _selectAt(d.localPosition.dx, constraints.maxWidth),
                     child: SizedBox(
                         width: double.infinity,
                         height: 240,
@@ -74,16 +106,45 @@ class _DeviceHistoryChartState extends State<DeviceHistoryChart> {
           if (records.isNotEmpty)
             Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Semantics(
-                    liveRegion: selected != null,
-                    child: Text(
-                        selected == null
-                            ? '그래프를 누르면 해당 시각의 측정값을 확인할 수 있어요.'
-                            : '${selected!.at.toLocal().month}/${selected!.at.toLocal().day} ${selected!.at.toLocal().hour.toString().padLeft(2, '0')}:${selected!.at.toLocal().minute.toString().padLeft(2, '0')} · ${selected!.percentLabel}',
-                        style: TextStyle(
-                            fontSize: 12,
-                            height: 1.5,
-                            color: AppStyle.mutedOf(context))))),
+                child: Row(children: [
+                  Expanded(
+                    child: Semantics(
+                        liveRegion: selected != null,
+                        child: Text(
+                            selected == null
+                                ? '그래프를 누르면 시점별 값을 보고, 좌우로 끌면 연속 탐색할 수 있어요.'
+                                : _selectedSummary(selected!),
+                            style: TextStyle(
+                                fontSize: 12,
+                                height: 1.5,
+                                fontWeight: selected == null
+                                    ? FontWeight.normal
+                                    : FontWeight.w700,
+                                color: selected == null
+                                    ? AppStyle.mutedOf(context)
+                                    : AppStyle.inkOf(context)))),
+                  ),
+                  if (records.length > 1) ...[
+                    for (final nav in [
+                      ('이전 측정 시점', -1, Icons.chevron_left),
+                      ('다음 측정 시점', 1, Icons.chevron_right),
+                    ])
+                      Semantics(
+                        button: true,
+                        label: nav.$1,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _stepSelection(nav.$2),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 4),
+                            child: Icon(nav.$3,
+                                size: 20, color: AppStyle.mutedOf(context)),
+                          ),
+                        ),
+                      ),
+                  ],
+                ])),
         ]));
   }
 }

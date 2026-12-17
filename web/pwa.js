@@ -42,9 +42,30 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     } catch (_) { /* An offline launch retains the last complete shell. */ }
   });
 }
+window.suhoResetShell = async () => {
+  // Clear ONLY static app-shell caches & stale service workers; never touch localStorage/IndexedDB work records.
+  try {
+    if ('serviceWorker' in navigator) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister().catch(() => {})));
+    }
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter(k => k.startsWith('suho-shell-') || k.startsWith('flutter-app-'))
+          .map(k => caches.delete(k).catch(() => {}))
+      );
+    }
+  } catch (_) {}
+  location.reload();
+};
 window.setTimeout(() => {
+  if (!document.getElementById('loading')) return;
   const text = document.getElementById('loading-text');
   if (text) text.textContent = '연결이 느립니다. 잠시 기다리거나 다시 불러와 주세요.';
-  const reload = document.getElementById('reload');
-  if (reload) reload.style.display = 'inline-block';
-}, 25000);
+  for (const id of ['reload', 'reset-shell']) {
+    const button = document.getElementById(id);
+    if (button) button.style.display = 'inline-block';
+  }
+}, 20000);

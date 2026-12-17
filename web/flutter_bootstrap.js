@@ -5,12 +5,19 @@ _flutter.loader.load({
     try {
       const appRunner = await engineInitializer.initializeEngine();
       await appRunner.runApp();
+      if (window.__suhoBoot) {
+        window.__suhoBoot.status = 'ready';
+        window.__suhoBoot.readyAt = Date.now();
+      }
       document.getElementById('loading')?.remove();
     } catch (_) {
+      if (window.__suhoBoot) window.__suhoBoot.status = 'engine_error';
       const text = document.getElementById('loading-text');
-      if (text) text.textContent = '앱을 열지 못했습니다. 최신 브라우저에서 다시 시도해 주세요.';
-      const reload = document.getElementById('reload');
-      if (reload) reload.style.display = 'inline-block';
+      if (text) text.textContent = '앱을 열지 못했습니다. 다시 불러오거나 앱 캐시 복구를 시도해 주세요.';
+      for (const id of ['reload', 'reset-shell']) {
+        const button = document.getElementById(id);
+        if (button) button.style.display = 'inline-block';
+      }
     }
   }
 });

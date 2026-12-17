@@ -30,7 +30,7 @@ test('server verified cesco31 account alone gains PWA admin, never numeric suffi
   await assert.rejects(s.handle({action},{}),e=>e.status===401);
  }
  await s.handle({action:'pwa_admin_maintenance',active:false},admin.headers);
- const state=await s.handle({action:'pwa_admin_status'},admin.headers);assert.equal(state.data.active,false);
+ const state=await s.handle({action:'pwa_admin_status'},admin.headers);assert.equal(state.data.active,false);assert.equal(state.data.storageBackend,'blob');
  assert.equal(JSON.parse(s.objects.get('pwa/settings/maintenance.json')).changedBy,69);
  await assert.rejects(s.handle({action:'pwa_admin_maintenance',active:'false'},admin.headers),e=>e.status===400);
  s.expire();await assert.rejects(s.handle({action:'pwa_admin_status'},admin.headers),e=>e.status===401);

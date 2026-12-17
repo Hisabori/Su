@@ -38,6 +38,30 @@ void main() {
     await tester.tap(find.text('전체'));
     await tester.pumpAndSettle();
     expect(find.text('예전 저장 기록'), findsOneWidget);
+    expect(find.textContaining('서버 저장 1건'), findsOneWidget);
+    expect(find.textContaining('확인 필요 1건'), findsOneWidget);
+    expect(find.byTooltip('근무 요약 복사'), findsWidgets);
     expect(tester.takeException(), isNull);
+  });
+
+  test('formatRecordSummary includes work status and steps without tokens', () {
+    final text = ResultLogScreen.formatRecordSummary({
+      'work_name': '오전 점검',
+      'server_submitted': true,
+      'result_id': 2048,
+      'started_at': '2026-12-17T00:00:00Z',
+      'ended_at': '2026-12-17T03:00:00Z',
+      'jwt_access_token': 'never-include-secret',
+      'answers': [
+        {'step_name': '1단계 청결 확인', 'answer': 'yes', 'answer_label': '예'},
+        {'step_name': '휴식', 'answer': 'rest', 'answer_label': '휴식'},
+      ],
+    });
+    expect(text, contains('[수호천사 근무 기록 요약]'));
+    expect(text, contains('업무명: 오전 점검'));
+    expect(text, contains('서버 저장 완료 (#2048)'));
+    expect(text, contains('단계 기록: 1건 · 휴식 1회'));
+    expect(text, contains('- 1단계 청결 확인: 예'));
+    expect(text.contains('never-include-secret'), isFalse);
   });
 }

@@ -89,8 +89,14 @@ class TokenStorageService {
             : null
       }));
   Future<Map<String, dynamic>> device() async {
-    final raw = await _read('auth_device');
-    return raw == null ? {} : Map<String, dynamic>.from(jsonDecode(raw) as Map);
+    try {
+      final raw = await _read('auth_device');
+      if (raw == null || raw.isEmpty) return {};
+      final decoded = jsonDecode(raw);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : {};
+    } catch (_) {
+      return {};
+    }
   }
 
   Future<void> clear() async {

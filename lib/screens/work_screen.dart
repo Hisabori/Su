@@ -20,6 +20,7 @@ import '../services/kiosk_sync_scope.dart';
 import '../services/passkey_service.dart';
 import '../services/result_submission_service.dart';
 import '../services/server_work_hours_service.dart';
+import '../services/service_log_service.dart';
 import '../services/speech_service.dart';
 import '../services/token_storage_service.dart';
 import '../services/tts_service.dart';
@@ -257,6 +258,11 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
       displayName =
           profile['name'] is String ? profile['name'] as String : null;
       final data = await api.getWorkInfo();
+      ServiceLog.record(
+        category: 'work',
+        code: 'WORK-INFO-OK',
+        message: '오늘의 근무 정보를 불러왔습니다. (${data.steps.length}단계)',
+      );
       if (mounted) {
         setState(() {
           work = data;
@@ -270,6 +276,11 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
         if (!await restoreCompletion()) await restoreDraft();
       }
     } on WorkStatusResponse catch (status) {
+      ServiceLog.record(
+        category: 'work',
+        code: 'WORK-STATUS-7',
+        message: '서버 근무 상태 안내 수신 (응답 코드 7)',
+      );
       if (mounted) {
         setState(() => workStatus = status);
         // A status response can still carry the original assignment. Restore
@@ -293,6 +304,12 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
         }
       }
     } catch (e) {
+      ServiceLog.record(
+        category: 'work',
+        level: 'error',
+        code: 'WORK-INFO-ERR',
+        message: '근무 정보를 불러오지 못했습니다.',
+      );
       if (mounted) {
         setState(
             () => error = e is ApiFailure ? e.message : '작업 정보를 불러오지 못했습니다.');

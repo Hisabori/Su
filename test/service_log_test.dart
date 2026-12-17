@@ -1,0 +1,164 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:suho_angel/main.dart';
+import 'package:suho_angel/screens/service_log_screen.dart';
+import 'package:suho_angel/services/app_preferences.dart';
+import 'package:suho_angel/services/local_store.dart';
+import 'package:suho_angel/services/service_log_service.dart';
+import 'package:suho_angel/services/token_storage_service.dart';
+import 'storage_submission_test.dart' show MemoryStore;
+
+class _StalledStore implements LocalStore {
+  @override
+  Future<String?> read(String key) => Completer<String?>().future;
+  @override
+  Future<void> write(String key, String value) => Completer<void>().future;
+  @override
+  Future<void> delete(String key) => Completer<void>().future;
+}
+
+void main() {
+  test(
+      'ServiceLog persists entries, recovers from malformed data, aggregates repeats, and redacts secrets',
+      () async {
+    final store = MemoryStore();
+    await store.write(ServiceLog.storageKey, '{corrupted-json');
+    ServiceLog.configureStore(store);
+    await ServiceLog.ensureLoaded();
+    expect(ServiceLog.entries, isEmpty);
+
+    ServiceLog.record(
+      category: 'auth',
+      level: 'warning',
+      code: 'AUTH-TEST',
+      message:
+          '토큰 Bearer super-secret-jwt 및 ${"a" * 64} 는 마스킹됩니다.',
+    );
+    ServiceLog.record(
+      category: 'auth',
+      level: 'warning',
+      code: 'AUTH-TEST',
+      message: '반복 이벤트 집계 확인',
+    );
+    expect(ServiceLog.entries.length, 1);
+    expect(ServiceLog.entries.single.count, 2);
+
+    final exported = ServiceLog.exportJson(
+      traceId: 'trace-1',
+      appVersion: '1.31.0+62',
+    );
+    expect(exported.contains('super-secret-jwt'), isFalse);
+    expect(exported.contains('a' * 64), isFalse);
+
+    await ServiceLog.flush();
+    // Reload into a fresh state from the same backing store.
+    ServiceLog.configureStore(store);
+    await ServiceLog.ensureLoaded();
+    expect(ServiceLog.entries.length, 1);
+    expect(ServiceLog.entries.single.code, 'AUTH-TEST');
+
+    await ServiceLog.clear();
+    expect(ServiceLog.entries, isEmpty);
+  });
+
+  test('TokenStorageService.device survives corrupted JSON without throwing',
+      () async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+            (call) async => call.method == 'read' ? '{broken-json' : null);
+    final tokens = TokenStorageService();
+    expect(await tokens.device(), isEmpty);
+  });
+
+  testWidgets(
+      'SuhoAngelApp recovers from stalled startup storage within 3s and unlocks theme controls',
+      (tester) async {
+    final store = MemoryStore();
+    ServiceLog.configureStore(store);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('plugins.it_nomads.com/flutter_secure_storage'),
+            (_) async => null);
+
+    await tester.pumpWidget(
+      SuhoAngelApp(preferences: AppPreferences(store: _StalledStore())),
+    );
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+
+    expect(
+      ServiceLog.entries.any((e) => e.code == 'BOOT-PREF-FALLBACK'),
+      isTrue,
+    );
+    expect(find.text('서비스 로그 · 연결 점검'), findsOneWidget);
+  });
+
+  testWidgets(
+      'ServiceLogScreen filters events, runs read-only health check, and clears logs',
+      (tester) async {
+    final store = MemoryStore();
+    ServiceLog.configureStore(store);
+    ServiceLog.record(
+      category: 'startup',
+      code: 'BOOT-READY',
+      message: '초기 구동 완료',
+    );
+    ServiceLog.record(
+      category: 'work',
+      level: 'error',
+      code: 'WORK-ERR',
+      message: '근무 정보 조회 실패',
+    );
+
+    final mockClient = MockClient((request) async {
+      if (request.url.path == '/api/maintenance') {
+        return http.Response('{"active":false}', 200);
+      }
+      if (request.url.path.endsWith('/community')) {
+        return http.Response('{"message":"auth"}', 401);
+      }
+      return http.Response('{"source":"kma"}', 200);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: ServiceLogScreen(client: mockClient, store: store),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.drag(find.byType(ListView), const Offset(0, -320));
+    await tester.pumpAndSettle();
+    expect(find.text('초기 구동 완료'), findsOneWidget);
+    expect(find.text('근무 정보 조회 실패'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, 320));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('오류'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -250));
+    await tester.pumpAndSettle();
+    expect(find.text('초기 구동 완료'), findsNothing);
+    expect(find.text('근무 정보 조회 실패'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, 320));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('모든 상태'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('지금 서비스 연결 점검'));
+    await tester.pumpAndSettle();
+    expect(find.text('기기 보안 저장소'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('서비스 로그 비우기'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('비우기'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -320));
+    await tester.pumpAndSettle();
+    expect(find.text('표시할 서비스 로그가 없습니다.'), findsOneWidget);
+  });
+}

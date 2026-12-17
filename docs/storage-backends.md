@@ -37,3 +37,33 @@ Vercel 프로젝트 **Settings → Environment Variables** (Production)에 아�
 | `SUPABASE_KV_TABLE` | 선택 (기본 `suho_kv`) | 사용할 테이블명 |
 
 `STORAGE_BACKEND`를 따로 지정하지 않아도(`auto`), `SUPABASE_URL`과 `SUPABASE_SERVICE_ROLE_KEY` 두 개만 추가해 재배포하면 자동으로 Supabase로 전환됩니다. 기존 Vercel Blob으로 되돌리려면 `STORAGE_BACKEND=blob`으로 설정하거나 두 변수를 제거하면 됩니다.
+
+---
+
+## 3. 기존 Vercel Blob → Supabase 데이터 이관 CLI
+
+기존 Vercel Blob 스토어의 쿼터가 복구된 뒤 과거 게시글·공지·접속 기록·수거기 기록을 Supabase `suho_kv`로 옮길 때는 `scripts/migrate-storage.cjs`를 사용합니다.
+
+- 기본 모드는 **읽기 목록만 스캔하는 `--dry-run`**이며, `--apply`를 명시할 때만 쓰기를 수행합니다.
+- 일시적인 로그인 세션(`community/sessions/`)은 기본적으로 제외해 불필요한 읽기 쿼터 소모를 막습니다.
+- 이미 대상 테이블에 존재하는 키(`409 Conflict`)는 덮어쓰지 않고 건너뛰므로(`skippedExisting`), 중간에 멈춰도 안전하게 다시 실행할 수 있습니다.
+- 토큰·URL·본문 내용은 콘솔에 절대 출력하지 않고 건수 요약 JSON만 출력합니다.
+
+```powershell
+# 1) 대상 항목 수만 안전하게 사전 확인 (본문 get·쓰기 없음)
+node --env-file=build/storage.env scripts/migrate-storage.cjs --dry-run
+
+# 2) 실제 이관 실행 (멱등 복사)
+node --env-file=build/storage.env scripts/migrate-storage.cjs --apply
+
+# 선택: 특정 경로만 이관할 때
+node --env-file=build/storage.env scripts/migrate-storage.cjs --apply --prefix=community/
+```
+
+`build/storage.env` 예시 (Git 커밋 금지 — `build/`는 `.gitignore`에 제외됨):
+
+```ini
+BLOB_READ_WRITE_TOKEN=...
+SUPABASE_URL=https://<project-ref>.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=...
+```

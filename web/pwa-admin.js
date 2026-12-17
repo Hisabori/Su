@@ -1,18 +1,39 @@
 (() => {
-let token=null,session=null,view=null,cursor=null,busy=false;
+let token=null,session=null,view=null,cursor=null,busy=false,loadedRows=[],serviceLogs=[];
 const $=id=>document.getElementById(id),message=text=>{$('message').textContent=text;};
-function clear(){token=null;session=null;view=null;cursor=null;$('items').replaceChildren();$('password').value='';$('dashboard').hidden=true;$('login').hidden=false;}
+const kindLabels={password_login:'비밀번호 로그인',session_open:'앱 진입'};
+const sourceLabels={operator:'운영자 CLI 고정',admin:'관리자 설정',environment:'환경변수 기본값'};
+function pushLog(action,level,summary,ms){
+ serviceLogs.unshift({at:new Date().toISOString(),action,level,summary,ms});
+ if(serviceLogs.length>100)serviceLogs.length=100;
+}
+function clear(){token=null;session=null;view=null;cursor=null;loadedRows=[];serviceLogs=[];$('items').replaceChildren();$('list-filter').value='';$('list-controls').hidden=true;$('more').hidden=true;$('storage-status').textContent='';$('password').value='';$('dashboard').hidden=true;$('login').hidden=false;}
 async function request(action,data={}){
- const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
+ const started=Date.now(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
  try{
   const response=await fetch('api/community',{method:'POST',cache:'no-store',credentials:'omit',signal:controller.signal,headers:{'Content-Type':'application/json',...(token?{'Authorization':'Bearer '+token,'X-Community-Session':session}:{})},body:JSON.stringify({action,...data})});
   const result=await response.json();
-  if(!response.ok){if(response.status===401)clear();throw Error(typeof result.message==='string'?result.message:'요청을 처리하지 못했습니다.');}
+  const ms=Date.now()-started;
+  if(!response.ok){
+   pushLog(action,'error',`HTTP ${response.status}`,ms);
+   if(response.status===401)clear();
+   throw Error(typeof result.message==='string'?result.message:'요청을 처리하지 못했습니다.');
+  }
+  pushLog(action,'info',`정상 (${ms}ms)`,ms);
   return result;
+ }catch(e){
+  if(e.name==='AbortError')pushLog(action,'warning','응답 시간 초과',Date.now()-started);
+  throw e;
  }finally{clearTimeout(timer);}
 }
 async function run(task){if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);try{await task();}catch(e){message(e.name==='AbortError'?'서버 응답이 지연되었습니다. 다시 확인해 주세요.':e.message);}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);}}
-async function refresh(){const state=await request('pwa_admin_status');$('availability').textContent=state.active?'현재 점검 모드입니다.':'현재 정상 운영 중입니다.';}
+async function refresh(){
+ const state=await request('pwa_admin_status');
+ $('availability').textContent=state.active?'현재 점검 모드입니다.':'현재 정상 운영 중입니다.';
+ const backend=state.storageBackend==='supabase'?'Supabase KV':'Vercel Blob';
+ const source=sourceLabels[state.source]||'기본 설정';
+ $('storage-status').textContent=`저장소: ${backend} · 점검 제어 기준: ${source}`;
+}
 $('login-form').addEventListener('submit',event=>{event.preventDefault();run(async()=>{
  const password=$('password').value;$('password').value='';
  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(password));
@@ -31,20 +52,68 @@ for(const [id,active] of [['maintenance-on',true],['maintenance-off',false]])$(i
  if(!confirm(active?'새 접속을 점검 안내로 전환할까요?':'점검을 종료하고 새 접속을 허용할까요?'))return;
  run(async()=>{await request('pwa_admin_maintenance',{active});await refresh();message('점검 상태를 저장했습니다.');});
 });
-function text(parent,tag,value){const node=document.createElement(tag);node.textContent=value??'';parent.append(node);return node;}
+function text(parent,tag,value,cls){const node=document.createElement(tag);if(cls)node.className=cls;node.textContent=value??'';parent.append(node);return node;}
 function action(parent,label,fn){const button=text(parent,'button',label);button.type='button';button.addEventListener('click',()=>run(fn));}
-async function load(append=false){
- const data=await request('pwa_admin_'+view,append&&cursor?{cursor}:{});if(!append)$('items').replaceChildren();
- const rows=data.records??data.posts??data.reports??[];
- if(!rows.length&&!append)text($('items'),'p','표시할 기록이 없습니다.');
- for(const row of rows){const card=document.createElement('article');$('items').append(card);
-  if(view==='access'){text(card,'strong',row.name??row.user_name??('사용자 '+row.user_id));text(card,'p',row.at??'');const meta=[row.kind,row.client??row.platform,row.os&&row.os!=='unknown'?row.os:null,row.browser&&row.browser!=='other'?row.browser:null].filter((v,i,a)=>v&&a.indexOf(v)===i);text(card,'p',meta.join(' · '));}
-  if(view==='posts'){text(card,'h3',row.title);text(card,'p',row.body);text(card,'p',row.author);for(const [label,kind,enabled] of [['숨기기','hide',true],['숨김 해제','hide',false],['공지 고정','pin',true],['고정 해제','pin',false]])action(card,label,async()=>{if(!confirm(label+'를 적용할까요?'))return;await request('pwa_admin_'+kind,{id:row.id,enabled});message(label+' 완료');});}
-  if(view==='reports'){text(card,'strong','게시글 '+row.postId);text(card,'p',row.reason);text(card,'p',row.reporter);action(card,'처리 완료',async()=>{if(!confirm('이 신고를 처리 완료할까요?'))return;await request('pwa_admin_resolve',{key:row.key});await load();});}
+function matchesFilter(row,q){
+ if(!q)return true;
+ const hay=[row.name,row.user_name,row.user_id,row.kind,row.client,row.platform,row.os,row.browser,row.at,row.title,row.body,row.author,row.id,row.postId,row.reason,row.reporter,row.action,row.level,row.summary].filter(v=>v!=null).join(' ').toLowerCase();
+ return hay.includes(q);
+}
+function renderItems(){
+ $('items').replaceChildren();
+ const q=($('list-filter').value||'').trim().toLowerCase();
+ const rows=loadedRows.filter(r=>matchesFilter(r,q));
+ $('list-count').textContent=q?`${rows.length} / ${loadedRows.length}건`:`${loadedRows.length}건`;
+ if(!rows.length){text($('items'),'p',loadedRows.length?'검색 조건과 일치하는 항목이 없습니다.':'표시할 기록이 없습니다.');return;}
+ for(const row of rows){
+  const card=document.createElement('article');$('items').append(card);
+  if(view==='access'){
+   const badges=document.createElement('div');card.append(badges);
+   if(row.kind)text(badges,'span',kindLabels[row.kind]||row.kind,'pill');
+   if(row.user_id!=null)text(badges,'span',`UID ${row.user_id}`,'pill');
+   text(card,'strong',row.name??row.user_name??('사용자 '+row.user_id));
+   text(card,'p',row.at??'','detail');
+   const meta=[row.kind,row.client??row.platform,row.os&&row.os!=='unknown'?row.os:null,row.browser&&row.browser!=='other'?row.browser:null].filter((v,i,a)=>v&&a.indexOf(v)===i);
+   text(card,'p',meta.join(' · '));
+  }
+  if(view==='posts'){
+   if(row.hasImage){const badges=document.createElement('div');card.append(badges);text(badges,'span','사진 첨부','pill');}
+   text(card,'h3',row.title);text(card,'p',row.body);text(card,'p',row.author,'detail');
+   for(const [label,kind,enabled] of [['숨기기','hide',true],['숨김 해제','hide',false],['공지 고정','pin',true],['고정 해제','pin',false]]){
+    action(card,label,async()=>{if(!confirm(label+'를 적용할까요?'))return;await request('pwa_admin_'+kind,{id:row.id,enabled});message(label+' 완료');});
+   }
+  }
+  if(view==='reports'){
+   text(card,'strong','게시글 '+row.postId);text(card,'p',row.reason);text(card,'p',row.reporter,'detail');
+   action(card,'처리 완료',async()=>{if(!confirm('이 신고를 처리 완료할까요?'))return;await request('pwa_admin_resolve',{key:row.key});await load();});
+  }
+  if(view==='logs'){
+   const badges=document.createElement('div');card.append(badges);
+   text(badges,'span',row.level==='error'?'오류':row.level==='warning'?'주의':'정상','pill');
+   text(badges,'span',row.action,'pill');
+   text(card,'strong',row.summary);
+   text(card,'p',row.at,'detail');
+  }
  }
+}
+async function load(append=false){
+ if(!view)return;
+ $('list-controls').hidden=false;
+ if(view==='logs'){
+  loadedRows=[...serviceLogs];
+  renderItems();
+  $('more').hidden=true;
+  return;
+ }
+ const data=await request('pwa_admin_'+view,append&&cursor?{cursor}:{});
+ const incoming=data.records??data.posts??data.reports??[];
+ loadedRows=append?[...loadedRows,...incoming]:incoming;
+ renderItems();
  cursor=data.cursor??null;$('more').hidden=!cursor;
 }
-document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>run(async()=>{view=button.dataset.view;cursor=null;$('list-title').textContent=button.textContent;await load();})));
+$('list-filter').addEventListener('input',renderItems);
+$('refresh-list').addEventListener('click',()=>run(()=>{cursor=null;return load(false);}));
+document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>run(async()=>{view=button.dataset.view;cursor=null;$('list-filter').value='';$('list-title').textContent=button.textContent;await load();})));
 $('more').addEventListener('click',()=>run(()=>load(true)));
 window.addEventListener('pagehide',clear);
 })();

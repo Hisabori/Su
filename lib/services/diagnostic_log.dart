@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'service_log_service.dart';
 
 /// Only fixed codes are accepted: never pass server messages or record contents.
 abstract final class DiagnosticLog {
@@ -127,6 +128,8 @@ abstract final class DiagnosticLog {
     });
     if (_recent.length > 100) _recent.removeAt(0);
     revision.value++;
+    ServiceLog.recordDiagnostic(
+        area, code, event['error_id']!, title(code));
     debugPrint(jsonEncode({'event': 'suho_diagnostic', ...event}));
     if (kIsWeb &&
         Uri.base.scheme == 'https' &&

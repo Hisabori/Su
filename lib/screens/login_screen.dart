@@ -12,6 +12,7 @@ import '../services/api_service.dart';
 import '../services/passkey_service.dart';
 import '../services/app_preferences.dart';
 import '../services/session_restore_service.dart';
+import 'service_log_screen.dart';
 import 'work_screen.dart';
 import '../widgets/login_notice.dart';
 import '../theme/app_style.dart';
@@ -399,6 +400,12 @@ class _LoginScreenState extends State<LoginScreen> {
                 label: Text(AppearanceScope.of(context)?.enabled != false
                     ? '레거시 모드 켜기'
                     : '레거시 모드 끄기')),
+            AppButton.plainIcon(
+                onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                        builder: (_) => const ServiceLogScreen())),
+                icon: const AppSymbol(Icons.monitor_heart_outlined),
+                label: const Text('서비스 로그 · 연결 점검')),
           ],
         )));
   }

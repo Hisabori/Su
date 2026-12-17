@@ -61,4 +61,19 @@ void main() {
     expect(find.text('25.0%'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
+
+  test('summary computes post-emptying hourly fill rate, emptying count, and high-load alert',
+      () {
+    final base = DateTime(2026, 12, 17, 9, 0);
+    final summary = DevicePeriodSummary([
+      reading(base, current: 750), // 75%
+      reading(base.add(const Duration(minutes: 20)), current: 50), // 5% -> emptied (-70%p)
+      reading(base.add(const Duration(minutes: 80)), current: 850), // 85% -> +80%p over 1h
+    ]);
+    expect(summary.emptiedCount, 1);
+    expect(summary.lastEmptiedAt, base.add(const Duration(minutes: 20)));
+    expect(summary.hourlyRate, closeTo(80.0, 0.01));
+    expect(summary.rateLabel, '시간당 +80.0%p');
+    expect(summary.highLoadAlert, isTrue);
+  });
 }

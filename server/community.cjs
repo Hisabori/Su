@@ -80,7 +80,7 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[]}){
   }
   if(typeof body.action==='string'&&body.action.startsWith('pwa_admin_')){
    if(session.pwaAdmin!==true)fail(403,'PWA 관리 권한이 없습니다. cesco31 계정으로 다시 로그인해 주세요.');
-   if(body.action==='pwa_admin_status')return {status:200,data:await maintenance.get()};
+   if(body.action==='pwa_admin_status')return {status:200,data:{...await maintenance.get(),storageBackend:blob.backend||'blob'}};
    if(body.action==='pwa_admin_maintenance'){
     if(typeof body.active!=='boolean')fail(400,'점검 상태를 확인해 주세요.');
     try{return {status:200,data:await maintenance.set(body.active,session.userId)};}
