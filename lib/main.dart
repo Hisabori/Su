@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'screens/login_screen.dart';
 import 'services/app_preferences.dart';
+import 'services/connectivity_service.dart';
 import 'services/diagnostic_log.dart';
 import 'services/service_log_service.dart';
 import 'theme/app_style.dart';
 import 'theme/appearance_scope.dart';
 import 'theme/glass_surface.dart';
+import 'widgets/connectivity_banner.dart';
 
 void installRuntimeGuards() {
   final previousFlutterError = FlutterError.onError;
@@ -78,6 +80,7 @@ void installRuntimeGuards() {
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   installRuntimeGuards();
+  ConnectivityService.start();
   ServiceLog.record(
     category: 'startup',
     code: 'BOOT-START',
@@ -199,7 +202,9 @@ class _SuhoAngelAppState extends State<SuhoAngelApp> {
                 ? SystemUiOverlayStyle.light
                 : SystemUiOverlayStyle.dark,
             child: GlassBackdrop(
-                enabled: true, child: child ?? const SizedBox.shrink())),
+                enabled: true,
+                child: ConnectivityBanner(
+                    child: child ?? const SizedBox.shrink()))),
         home: const LoginScreen(),
       ));
 }

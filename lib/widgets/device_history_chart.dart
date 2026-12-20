@@ -135,11 +135,11 @@ class _DeviceHistoryChartState extends State<DeviceHistoryChart> {
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
                           onTap: () => _stepSelection(nav.$2),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 4),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                                minWidth: 44, minHeight: 44),
                             child: Icon(nav.$3,
-                                size: 20, color: AppStyle.mutedOf(context)),
+                                size: 22, color: AppStyle.mutedOf(context)),
                           ),
                         ),
                       ),

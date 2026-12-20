@@ -27,4 +27,5 @@ node scripts/test-work-status-flow.cjs || browser_status=1
 node scripts/test-work-hours-flow.cjs || browser_status=1
 node scripts/test-auto-login-flow.cjs || browser_status=1
 node scripts/test-dark-mode.cjs || browser_status=1
+node scripts/test-service-log.cjs || browser_status=1
 exit "$browser_status"

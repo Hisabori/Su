@@ -403,8 +403,26 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
     }
     if (mounted) {
       updateWorkCheckNotice();
-      setState(() {});
+      // Rebuild each second only while a countdown is on screen, plus once
+      // when it ends so the next state is shown immediately.
+      final counting = _showsCountdown;
+      if (counting || _wasCountingDown) setState(() {});
+      _wasCountingDown = counting;
     }
+  }
+
+  bool _wasCountingDown = false;
+
+  bool get _showsCountdown {
+    final now = DateTime.now();
+    if (loading || complete || workStatus != null) return false;
+    if (!started) {
+      return plannedStart != null && now.isBefore(plannedStart!);
+    }
+    if (restUntil != null) return true;
+    final stepAt = stepSchedule;
+    if (stepAt != null && now.isBefore(stepAt)) return true;
+    return pendingVideoResult == true;
   }
 
   void start() {
