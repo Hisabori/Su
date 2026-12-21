@@ -37,7 +37,7 @@ test('request log sanitizes routes, strips query secrets, classifies levels, and
   route: '../etc/passwd',
   action: 'Bearer secret-token',
   status: 503,
-  durationMs: 120,
+  durationMs: 2400,
   errorCode: 'DVC-202',
  });
  log.record({
@@ -55,21 +55,49 @@ test('request log sanitizes routes, strips query secrets, classifies levels, and
  assert.equal(rows[1].route, '/api/unknown');
  assert.equal(rows[1].action, null);
  assert.equal(rows[1].level, 'error');
+ assert.equal(rows[1].slow, true);
  assert.equal(rows[2].route, '/api/community');
  assert.equal(rows[2].level, 'warning');
+
+ assert.equal(log.list({ level: 'error' }).length, 1);
+ assert.equal(log.list({ route: '/api/bus' }).length, 1);
 
  const serialized = JSON.stringify({ rows, emitted });
  assert.equal(serialized.includes('SUPER_SECRET'), false);
  assert.equal(serialized.includes('37.56'), false);
  assert.equal(serialized.includes('secret-token'), false);
 
- assert.deepEqual(log.summary(), {
-  total: 4,
-  buffered: 3,
-  errors: 1,
-  warnings: 1,
-  avg_duration_ms: 60,
- });
+ const sum = log.summary();
+ assert.equal(sum.total, 4);
+ assert.equal(sum.buffered, 3);
+ assert.equal(sum.errors, 1);
+ assert.equal(sum.warnings, 1);
+ assert.equal(sum.slow_requests, 1);
+ assert.equal(sum.avg_duration_ms, 630);
+ assert.equal(sum.max_duration_ms, 2400);
+ assert.equal(sum.by_route['/api/weather'].count, 1);
+ assert.equal(sum.by_route['/api/unknown'].errors, 1);
+
  assert.equal(emitted.filter(e => e.stream === 'warn').length, 1);
  assert.equal(emitted.filter(e => e.stream === 'info').length, 3);
+});
+
+test('request log coalesces interleaved identical requests within 30s and tracks max_duration_ms', () => {
+ let clock = 1700000000000;
+ const log = createRequestLog({
+  now: () => (clock += 5000),
+ });
+
+ log.record({ method: 'GET', route: '/api/maintenance', status: 200, durationMs: 25 });
+ log.record({ method: 'GET', route: '/api/weather', status: 200, durationMs: 140 });
+ log.record({ method: 'GET', route: '/api/maintenance', status: 200, durationMs: 95 });
+
+ const rows = log.list();
+ assert.equal(rows.length, 2);
+ assert.equal(rows[0].route, '/api/maintenance');
+ assert.equal(rows[0].count, 2);
+ assert.equal(rows[0].duration_ms, 95);
+ assert.equal(rows[0].max_duration_ms, 95);
+ assert.equal(log.summary().total, 3);
+ assert.equal(log.summary().buffered, 2);
 });

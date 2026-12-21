@@ -9,6 +9,7 @@ import '../theme/app_style.dart';
 import '../theme/glass_surface.dart';
 import 'app_icon.dart';
 import 'weather_card.dart';
+import 'work_steps_preview.dart';
 
 class IosWorkHome extends StatelessWidget {
   const IosWorkHome(
@@ -136,6 +137,10 @@ class IosWorkHome extends StatelessWidget {
                           if (waitText != null) ...[
                             const SizedBox(height: 12),
                             Text(waitText!, textAlign: TextAlign.center)
+                          ],
+                          if (info.steps.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            WorkStepsPreview(steps: info.steps),
                           ],
                         ])),
                 const SizedBox(height: 10),

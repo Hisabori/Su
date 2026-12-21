@@ -105,4 +105,59 @@ void main() {
     expect(history, 1);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+      'home checklist preview expands and collapses with genuine server step fields',
+      (tester) async {
+    final info = WorkInfo(
+      id: '9',
+      name: '오전 환경 점검',
+      steps: [
+        WorkStep(
+          id: 's1',
+          name: '투입구 확인',
+          prompt: '투입구를 확인해 주세요.',
+          workSeconds: 90,
+          startTime: '09:30',
+          videoPath: '/videos/guide.mp4',
+          questions: const ['투입구가 깨끗한가요?', '이물질이 없나요?'],
+        ),
+        WorkStep(
+          id: 's2',
+          name: '주변 정리',
+          prompt: '주변을 정리해 주세요.',
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppStyle.theme(),
+        home: Scaffold(
+          body: WorkHomePanel(
+            info: info,
+            name: '홍길동',
+            onStart: () {},
+            onCollector: () {},
+            onCommunity: () {},
+            onHistory: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('단계 미리보기 (2개)'), findsOneWidget);
+    expect(find.text('투입구 확인'), findsNothing);
+
+    await tester.tap(find.text('단계 미리보기 (2개)'));
+    await tester.pumpAndSettle();
+    expect(find.text('투입구 확인'), findsOneWidget);
+    expect(find.textContaining('질문 2개 · 작업 1분 30초 · 예정 09:30 · 영상 안내'),
+        findsOneWidget);
+    expect(find.text('주변 정리'), findsOneWidget);
+
+    await tester.tap(find.text('단계 미리보기 접기'));
+    await tester.pumpAndSettle();
+    expect(find.text('투입구 확인'), findsNothing);
+  });
 }

@@ -89,7 +89,7 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[],requestLog
    if(body.action==='pwa_admin_requests'){
     const limit=body.limit==null?100:Number(body.limit);
     if(!Number.isInteger(limit)||limit<1||limit>200)fail(400,'조회 개수를 확인해 주세요.');
-    return {status:200,data:{records:logs.list({limit}),summary:logs.summary()}};
+    return {status:200,data:{records:logs.list({limit,level:body.level,route:body.route}),summary:logs.summary()}};
    }
    if(body.action==='pwa_admin_maintenance'){
     if(typeof body.active!=='boolean')fail(400,'점검 상태를 확인해 주세요.');

@@ -131,8 +131,8 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
         _probeEndpoint(
           client: client,
           name: '기상청 프록시 (/api/weather)',
-          uri: _apiUri('/api/weather')
-              .replace(queryParameters: const {'lat': '37.5665', 'lon': '126.9780'}),
+          uri: _apiUri('/api/weather').replace(
+              queryParameters: const {'lat': '37.5665', 'lon': '126.9780'}),
           acceptStatus: (s) => s == 200,
         ),
       ]);
@@ -167,6 +167,20 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
     }
   }
 
+  Future<void> copySummaryText() async {
+    final payload = ServiceLog.exportTextSummary(
+      traceId: DiagnosticLog.traceId,
+      appVersion: appVersion,
+      health: healthReport,
+    );
+    await Clipboard.setData(ClipboardData(text: payload));
+    if (mounted) {
+      AppNotice.of(context).showSnackBar(
+        const SnackBar(content: Text('서비스 진단 요약 텍스트를 클립보드에 복사했습니다.')),
+      );
+    }
+  }
+
   Future<void> copyLogs() async {
     final payload = ServiceLog.exportJson(
       traceId: DiagnosticLog.traceId,
@@ -181,23 +195,50 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
     }
   }
 
+  Future<void> copySingleEntry(ServiceLogEntry entry) async {
+    final timing = entry.durationMs == null
+        ? ''
+        : (entry.maxDurationMs != null && entry.maxDurationMs! > entry.durationMs!
+            ? ' · ${entry.durationMs}ms (최대 ${entry.maxDurationMs}ms)'
+            : ' · ${entry.durationMs}ms');
+    final text = '[${_formatTime(entry.at)}] ${entry.code} (${ServiceLog.levels[entry.level] ?? entry.level})'
+        '${entry.count > 1 ? ' x${entry.count}' : ''}$timing\n${entry.message}';
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) {
+      AppNotice.of(context).showSnackBar(
+        const SnackBar(content: Text('선택한 로그 항목을 복사했습니다.')),
+      );
+    }
+  }
+
   Future<void> clearLogs() async {
-    final ok = await showDialog<bool>(
+    final action = await showDialog<String>(
       context: context,
       builder: (dialog) => AppAlertDialog(
         title: const Text('서비스 로그를 비울까요?'),
-        content: const Text('기기에 보관된 서비스 로그만 삭제하며 근무 기록과 로그인 상태는 유지됩니다.'),
+        content: const Text(
+            '기기에 보관된 서비스 로그만 정리하며 근무 기록과 로그인 상태는 유지됩니다. 주의·오류만 남기고 정상 로그만 정리할 수도 있습니다.'),
         actions: [
           AppButton.plain(
-              onPressed: () => Navigator.pop(dialog, false),
+              onPressed: () => Navigator.pop(dialog, 'cancel'),
               child: const Text('취소')),
           AppButton.plain(
-              onPressed: () => Navigator.pop(dialog, true),
+              onPressed: () => Navigator.pop(dialog, 'info_only'),
+              child: const Text('정상만 정리')),
+          AppButton.plain(
+              onPressed: () => Navigator.pop(dialog, 'all'),
               child: const Text('비우기')),
         ],
       ),
     );
-    if (ok == true) {
+    if (action == 'info_only') {
+      final removed = await ServiceLog.clearInfoOnly();
+      if (mounted) {
+        AppNotice.of(context).showSnackBar(
+          SnackBar(content: Text('정상 로그 $removed건을 정리하고 주의·오류 이력은 유지했습니다.')),
+        );
+      }
+    } else if (action == 'all') {
       await ServiceLog.clear();
       if (mounted) {
         AppNotice.of(context).showSnackBar(
@@ -239,11 +280,105 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
         ),
       );
 
+  Widget _buildLogCard(BuildContext context, ServiceLogEntry entry) {
+    final peak = entry.peakDurationMs;
+    final isSlow = peak != null && peak >= ServiceLog.slowThresholdMs;
+    final timingText = entry.durationMs == null
+        ? ''
+        : (entry.maxDurationMs != null &&
+                entry.maxDurationMs! > entry.durationMs!
+            ? ' · ${entry.durationMs}ms (최대 ${entry.maxDurationMs}ms)'
+            : ' · ${entry.durationMs}ms');
+
+    return GlassCard(
+      semanticContainer: false,
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  _levelIcon(entry.level),
+                  size: 18,
+                  color: _levelColor(context, entry.level),
+                ),
+                const SizedBox(width: 8),
+                _pill(
+                  context,
+                  ServiceLog.categories[entry.category] ?? entry.category,
+                  _levelColor(context, entry.level),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    entry.code,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppStyle.mutedOf(context),
+                    ),
+                  ),
+                ),
+                if (isSlow)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child:
+                        _pill(context, '지연', const Color(0xFFD97706)),
+                  ),
+                if (entry.count > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: _pill(
+                        context, '${entry.count}회', AppStyle.blueOf(context)),
+                  ),
+                IconButton(
+                  tooltip: '로그 항목 복사',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => copySingleEntry(entry),
+                  icon: Icon(
+                    Icons.content_copy_outlined,
+                    size: 16,
+                    color: AppStyle.mutedOf(context),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              entry.message,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppStyle.inkOf(context),
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              '${_formatTime(entry.at)}$timingText',
+              style: TextStyle(
+                fontSize: 12,
+                color: AppStyle.mutedOf(context),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppNavigationBar(
           title: const Text('서비스 로그'),
           actions: [
+            IconButton(
+              tooltip: '요약 텍스트 복사',
+              onPressed: copySummaryText,
+              icon: const AppSymbol(Icons.subject_outlined),
+            ),
             IconButton(
               tooltip: '서비스 로그 복사',
               onPressed: copyLogs,
@@ -264,30 +399,27 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
                 valueListenable: ServiceLog.revision,
                 builder: (context, _, __) {
                   final all = ServiceLog.entries.reversed.toList();
-                  var infoCount = 0, warnCount = 0, errorCount = 0;
-                  var requestCount = 0, durationSum = 0, durationSamples = 0;
-                  for (final e in all) {
-                    if (e.level == 'error') {
-                      errorCount += e.count;
-                    } else if (e.level == 'warning') {
-                      warnCount += e.count;
-                    } else {
-                      infoCount += e.count;
-                    }
-                    if (e.category == 'request') {
-                      requestCount += e.count;
-                      if (e.durationMs != null) {
-                        durationSum += e.durationMs!;
-                        durationSamples++;
-                      }
-                    }
-                  }
-                  final avgMs = durationSamples == 0
-                      ? null
-                      : (durationSum / durationSamples).round();
+                  final stats = ServiceLog.computeSummary();
+                  final counts = stats['counts'] as Map<String, int>;
+                  final reqStats =
+                      stats['request_summary'] as Map<String, dynamic>;
+                  final infoCount = counts['info'] ?? 0;
+                  final warnCount = counts['warning'] ?? 0;
+                  final errorCount = counts['error'] ?? 0;
+                  final requestCount = reqStats['total'] as int;
+                  final avgMs = reqStats['avg_duration_ms'] as int?;
+                  final maxMs = reqStats['max_duration_ms'] as int?;
+                  final slowCount = reqStats['slow'] as int;
+
                   final q = query.trim().toLowerCase();
                   final filtered = all.where((e) {
-                    if (selectedLevel.isNotEmpty && e.level != selectedLevel) {
+                    if (selectedLevel == 'slow') {
+                      final peak = e.peakDurationMs;
+                      if (peak == null || peak < ServiceLog.slowThresholdMs) {
+                        return false;
+                      }
+                    } else if (selectedLevel.isNotEmpty &&
+                        e.level != selectedLevel) {
                       return false;
                     }
                     if (selectedCategory.isNotEmpty &&
@@ -302,269 +434,229 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
                         .contains(q);
                   }).toList();
 
-                  return ListView(
+                  return ListView.builder(
                     padding: const EdgeInsets.all(20),
-                    children: [
-                      GlassCard(
-                        semanticContainer: false,
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Row(
+                    itemCount: 1 + (filtered.isEmpty ? 1 : filtered.length),
+                    itemBuilder: (context, idx) {
+                      if (idx > 0) {
+                        if (filtered.isEmpty) {
+                          return const Padding(
+                            padding: EdgeInsets.all(24),
+                            child: Text(
+                              '표시할 서비스 로그가 없습니다.',
+                              textAlign: TextAlign.center,
+                            ),
+                          );
+                        }
+                        return _buildLogCard(context, filtered[idx - 1]);
+                      }
+
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          GlassCard(
+                            semanticContainer: false,
+                            child: Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Expanded(
-                                    child: Text(
-                                      '구동 및 서비스 상태',
-                                      style: TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppStyle.inkOf(context),
-                                      ),
-                                    ),
-                                  ),
-                                  EasterEggTrigger(
-                                    key: const ValueKey(
-                                        'service-log-version-easter-egg'),
-                                    onTriggered: () => Navigator.of(context)
-                                        .push(MaterialPageRoute<void>(
-                                            builder: (_) =>
-                                                const SecretAngelHavenScreen())),
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 4, vertical: 2),
-                                      child: Text(
-                                        'v$appVersion',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppStyle.mutedOf(context),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              SelectableText(
-                                '추적 번호: ${DiagnosticLog.traceId}',
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppStyle.mutedOf(context)),
-                              ),
-                              const SizedBox(height: 12),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
-                                children: [
-                                  _pill(context, '정상 $infoCount건',
-                                      AppStyle.mintOf(context)),
-                                  _pill(context, '주의 $warnCount건',
-                                      const Color(0xFFD97706)),
-                                  _pill(context, '오류 $errorCount건',
-                                      AppStyle.coralOf(context)),
-                                  _pill(
-                                      context,
-                                      avgMs == null
-                                          ? '서버 요청 $requestCount건'
-                                          : '서버 요청 $requestCount건 · 평균 ${avgMs}ms',
-                                      AppStyle.blueOf(context)),
-                                ],
-                              ),
-                              const SizedBox(height: 16),
-                              AppButton.filledIcon(
-                                onPressed: checkingHealth ? null : runHealthCheck,
-                                icon: checkingHealth
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: AppActivityIndicator(
-                                            color: Colors.white))
-                                    : const AppSymbol(Icons.monitor_heart_outlined),
-                                label: Text(checkingHealth
-                                    ? '서비스 상태 점검 중…'
-                                    : '지금 서비스 연결 점검'),
-                              ),
-                              if (healthReport != null) ...[
-                                const SizedBox(height: 14),
-                                const Divider(),
-                                for (final item in (healthReport!['items']
-                                    as List<Map<String, dynamic>>))
-                                  Padding(
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 6),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          item['ok'] == true
-                                              ? CupertinoIcons
-                                                  .checkmark_circle_fill
-                                              : CupertinoIcons
-                                                  .exclamationmark_circle_fill,
-                                          size: 18,
-                                          color: item['ok'] == true
-                                              ? AppStyle.mintOf(context)
-                                              : AppStyle.coralOf(context),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Expanded(
-                                          child: Text('${item['name']}',
-                                              style: const TextStyle(
-                                                  fontSize: 13,
-                                                  fontWeight: FontWeight.w600)),
-                                        ),
-                                        Text(
-                                          '${item['status'] ?? '연결 실패'} · ${item['ms']}ms',
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '구동 및 서비스 상태',
                                           style: TextStyle(
-                                            fontSize: 12,
-                                            color: AppStyle.mutedOf(context),
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w800,
+                                            color: AppStyle.inkOf(context),
                                           ),
                                         ),
-                                      ],
-                                    ),
-                                  ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      AppTextField(
-                        controller: search,
-                        onChanged: (v) => setState(() => query = v),
-                        decoration: InputDecoration(
-                          labelText: '서비스 로그 검색',
-                          hintText: '코드 · 메시지 · 영역',
-                          prefixIcon: const AppSymbol(Icons.search),
-                          suffixIcon: query.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: '로그 검색 지우기',
-                                  onPressed: () {
-                                    search.clear();
-                                    setState(() => query = '');
-                                  },
-                                  icon: const AppSymbol(Icons.close),
-                                ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          for (final opt in const [
-                            ('', '모든 상태'),
-                            ('error', '오류'),
-                            ('warning', '주의'),
-                            ('info', '정상'),
-                          ])
-                            AppChoiceChip(
-                              label: Text(opt.$2),
-                              selected: selectedLevel == opt.$1,
-                              onSelected: (_) =>
-                                  setState(() => selectedLevel = opt.$1),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          AppChoiceChip(
-                            label: const Text('전체 영역'),
-                            selected: selectedCategory.isEmpty,
-                            onSelected: (_) =>
-                                setState(() => selectedCategory = ''),
-                          ),
-                          for (final entry in ServiceLog.categories.entries)
-                            AppChoiceChip(
-                              label: Text(entry.value),
-                              selected: selectedCategory == entry.key,
-                              onSelected: (_) =>
-                                  setState(() => selectedCategory = entry.key),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        '표시 중 ${filtered.length}건 · 기기에 최대 ${ServiceLog.maxEntries}건 보관 (비밀번호·토큰 미포함)',
-                        style: TextStyle(
-                            fontSize: 12, color: AppStyle.mutedOf(context)),
-                      ),
-                      const SizedBox(height: 12),
-                      if (filtered.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Text(
-                            '표시할 서비스 로그가 없습니다.',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      for (final entry in filtered)
-                        GlassCard(
-                          semanticContainer: false,
-                          margin: const EdgeInsets.only(bottom: 10),
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(
-                                      _levelIcon(entry.level),
-                                      size: 18,
-                                      color: _levelColor(context, entry.level),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    _pill(
-                                      context,
-                                      ServiceLog.categories[entry.category] ??
-                                          entry.category,
-                                      _levelColor(context, entry.level),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        entry.code,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: AppStyle.mutedOf(context),
+                                      ),
+                                      EasterEggTrigger(
+                                        key: const ValueKey(
+                                            'service-log-version-easter-egg'),
+                                        onTriggered: () => Navigator.of(context)
+                                            .push(MaterialPageRoute<void>(
+                                                builder: (_) =>
+                                                    const SecretAngelHavenScreen())),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 4, vertical: 2),
+                                          child: Text(
+                                            'v$appVersion',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppStyle.mutedOf(context),
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                    if (entry.count > 1)
-                                      _pill(context, '${entry.count}회',
+                                    ],
+                                  ),
+                                  const SizedBox(height: 8),
+                                  SelectableText(
+                                    '추적 번호: ${DiagnosticLog.traceId}',
+                                    style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppStyle.mutedOf(context)),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 8,
+                                    children: [
+                                      _pill(context, '정상 $infoCount건',
+                                          AppStyle.mintOf(context)),
+                                      _pill(context, '주의 $warnCount건',
+                                          const Color(0xFFD97706)),
+                                      _pill(context, '오류 $errorCount건',
+                                          AppStyle.coralOf(context)),
+                                      _pill(
+                                          context,
+                                          avgMs == null
+                                              ? '서버 요청 $requestCount건'
+                                              : '서버 요청 $requestCount건 · 평균 ${avgMs}ms'
+                                                  '${maxMs != null && maxMs > avgMs ? ' · 최대 ${maxMs}ms' : ''}',
                                           AppStyle.blueOf(context)),
+                                      if (slowCount > 0)
+                                        _pill(context, '지연 $slowCount건',
+                                            const Color(0xFFD97706)),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 16),
+                                  AppButton.filledIcon(
+                                    onPressed:
+                                        checkingHealth ? null : runHealthCheck,
+                                    icon: checkingHealth
+                                        ? const SizedBox(
+                                            width: 18,
+                                            height: 18,
+                                            child: AppActivityIndicator(
+                                                color: Colors.white))
+                                        : const AppSymbol(
+                                            Icons.monitor_heart_outlined),
+                                    label: Text(checkingHealth
+                                        ? '서비스 상태 점검 중…'
+                                        : '지금 서비스 연결 점검'),
+                                  ),
+                                  if (healthReport != null) ...[
+                                    const SizedBox(height: 14),
+                                    const Divider(),
+                                    for (final item in (healthReport!['items']
+                                        as List<Map<String, dynamic>>))
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            vertical: 6),
+                                        child: Row(
+                                          children: [
+                                            Icon(
+                                              item['ok'] == true
+                                                  ? CupertinoIcons
+                                                      .checkmark_circle_fill
+                                                  : CupertinoIcons
+                                                      .exclamationmark_circle_fill,
+                                              size: 18,
+                                              color: item['ok'] == true
+                                                  ? AppStyle.mintOf(context)
+                                                  : AppStyle.coralOf(context),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: Text('${item['name']}',
+                                                  style: const TextStyle(
+                                                      fontSize: 13,
+                                                      fontWeight:
+                                                          FontWeight.w600)),
+                                            ),
+                                            Text(
+                                              '${item['status'] ?? '연결 실패'} · ${item['ms']}ms',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color:
+                                                    AppStyle.mutedOf(context),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
                                   ],
-                                ),
-                                const SizedBox(height: 10),
-                                Text(
-                                  entry.message,
-                                  style: TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppStyle.inkOf(context),
-                                  ),
-                                ),
-                                const SizedBox(height: 6),
-                                Text(
-                                  '${_formatTime(entry.at)}'
-                                  '${entry.durationMs != null ? ' · ${entry.durationMs}ms' : ''}',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppStyle.mutedOf(context),
-                                  ),
-                                ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                    ],
+                          const SizedBox(height: 16),
+                          AppTextField(
+                            controller: search,
+                            onChanged: (v) => setState(() => query = v),
+                            decoration: InputDecoration(
+                              labelText: '서비스 로그 검색',
+                              hintText: '코드 · 메시지 · 영역',
+                              prefixIcon: const AppSymbol(Icons.search),
+                              suffixIcon: query.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: '로그 검색 지우기',
+                                      onPressed: () {
+                                        search.clear();
+                                        setState(() => query = '');
+                                      },
+                                      icon: const AppSymbol(Icons.close),
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              for (final opt in const [
+                                ('', '모든 상태'),
+                                ('error', '오류'),
+                                ('warning', '주의'),
+                                ('slow', '지연 3초+'),
+                                ('info', '정상'),
+                              ])
+                                AppChoiceChip(
+                                  label: Text(opt.$2),
+                                  selected: selectedLevel == opt.$1,
+                                  onSelected: (_) =>
+                                      setState(() => selectedLevel = opt.$1),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              AppChoiceChip(
+                                label: const Text('전체 영역'),
+                                selected: selectedCategory.isEmpty,
+                                onSelected: (_) =>
+                                    setState(() => selectedCategory = ''),
+                              ),
+                              for (final entry in ServiceLog.categories.entries)
+                                AppChoiceChip(
+                                  label: Text(entry.value),
+                                  selected: selectedCategory == entry.key,
+                                  onSelected: (_) => setState(
+                                      () => selectedCategory = entry.key),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Text(
+                            '표시 중 ${filtered.length}건 · 기기에 최대 ${ServiceLog.maxEntries}건 보관 (비밀번호·토큰 미포함)',
+                            style: TextStyle(
+                                fontSize: 12,
+                                color: AppStyle.mutedOf(context)),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                      );
+                    },
                   );
                 },
               ),

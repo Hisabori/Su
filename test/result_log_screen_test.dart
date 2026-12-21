@@ -64,4 +64,34 @@ void main() {
     expect(text, contains('- 1단계 청결 확인: 예'));
     expect(text.contains('never-include-secret'), isFalse);
   });
+
+  test('formatBatchSummary aggregates multiple work records without tokens',
+      () {
+    final summary = ResultLogScreen.formatBatchSummary(
+      [
+        {
+          'work_name': '오전 점검',
+          'server_submitted': true,
+          'result_id': 101,
+          'work_start_at': '2026-12-20T00:00:00Z',
+          'work_end_at': '2026-12-20T03:00:00Z',
+          'ended_at': '2026-12-20T03:00:00Z',
+          'jwt_access_token': 'secret-1',
+        },
+        {
+          'work_name': '오후 점검',
+          'server_submitted': false,
+          'ended_at': '2026-12-21T06:00:00Z',
+        },
+      ],
+      scopeLabel: '전체',
+    );
+    expect(summary, contains('[수호천사 근무 기록 목록 요약]'));
+    expect(summary, contains('범위: 전체 (2건)'));
+    expect(summary, contains('서버 저장 1건 · 확인 필요 1건'));
+    expect(summary, contains('오전 점검'));
+    expect(summary, contains('저장완료(#101)'));
+    expect(summary, contains('오후 점검'));
+    expect(summary.contains('secret-1'), isFalse);
+  });
 }

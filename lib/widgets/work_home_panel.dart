@@ -6,6 +6,7 @@ import '../theme/glass_surface.dart';
 import 'app_icon.dart';
 import 'feature_card.dart';
 import 'ios_work_home.dart';
+import 'work_steps_preview.dart';
 
 /// A focused work home: server assignment first, then frequently used tools.
 class WorkHomePanel extends StatelessWidget {
@@ -151,6 +152,10 @@ class WorkHomePanel extends StatelessWidget {
                       if (waitText != null) ...[
                         SizedBox(height: 10),
                         Text(waitText!, textAlign: TextAlign.center)
+                      ],
+                      if (info.steps.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        WorkStepsPreview(steps: info.steps),
                       ],
                       SizedBox(height: 12),
                       Text('질문은 음성으로 듣고, 버튼으로 답할 수 있어요.',

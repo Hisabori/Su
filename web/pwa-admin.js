@@ -63,7 +63,7 @@ function renderItems(){
  $('items').replaceChildren();
  const q=($('list-filter').value||'').trim().toLowerCase();
  const rows=loadedRows.filter(r=>matchesFilter(r,q));
- const summaryTail=view==='requests'&&requestSummary?` · 누적 ${requestSummary.total}건${requestSummary.avg_duration_ms!=null?` · 평균 ${requestSummary.avg_duration_ms}ms`:''}`:'';
+ const summaryTail=view==='requests'&&requestSummary?` · 누적 ${requestSummary.total}건${requestSummary.avg_duration_ms!=null?` · 평균 ${requestSummary.avg_duration_ms}ms`:''}${requestSummary.max_duration_ms!=null?` · 최대 ${requestSummary.max_duration_ms}ms`:''}${requestSummary.slow_requests>0?` · 지연 ${requestSummary.slow_requests}건`:''}`:'';
  $('list-count').textContent=(q?`${rows.length} / ${loadedRows.length}건`:`${loadedRows.length}건`)+summaryTail;
  if(!rows.length){text($('items'),'p',loadedRows.length?'검색 조건과 일치하는 항목이 없습니다.':'표시할 기록이 없습니다.');return;}
  for(const row of rows){
@@ -93,9 +93,12 @@ function renderItems(){
    text(badges,'span',row.level==='error'?'오류':row.level==='warning'?'주의':'정상','pill');
    if(row.method)text(badges,'span',row.method,'pill');
    if(row.status!=null)text(badges,'span',`HTTP ${row.status}`,'pill');
+   if(row.slow)text(badges,'span','지연','pill');
+   if(row.count>1)text(badges,'span',`${row.count}회`,'pill');
    if(row.error_code)text(badges,'span',row.error_code,'pill');
    text(card,'strong',[row.route,row.action].filter(Boolean).join(' · ')||'서버 요청');
-   text(card,'p',[row.at,row.duration_ms!=null?`${row.duration_ms}ms`:null,row.trace?`trace ${row.trace.slice(0,8)}`:null].filter(Boolean).join(' · '),'detail');
+   const timing=row.duration_ms!=null?(row.max_duration_ms!=null&&row.max_duration_ms>row.duration_ms?`${row.duration_ms}ms (최대 ${row.max_duration_ms}ms)`:`${row.duration_ms}ms`):null;
+   text(card,'p',[row.at,timing,row.trace?`trace ${row.trace.slice(0,8)}`:null].filter(Boolean).join(' · '),'detail');
   }
   if(view==='logs'){
    const badges=document.createElement('div');card.append(badges);

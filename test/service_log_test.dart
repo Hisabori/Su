@@ -241,4 +241,61 @@ void main() {
     expect(exported.contains('37.56'), isFalse);
     expect(exported.contains('37.30123'), isFalse);
   });
+
+  test(
+      'ServiceLog coalesces burst writes, deduplicates interleaved events, prunes info only, and exports text summary',
+      () async {
+    final store = MemoryStore();
+    ServiceLog.configureStore(store);
+
+    // Fire 6 events synchronously in one turn — must coalesce into 1 disk write.
+    ServiceLog.recordRequest(
+        method: 'GET', target: 'weather/kma', statusCode: 200, durationMs: 120);
+    ServiceLog.record(
+        category: 'startup', code: 'BOOT-READY', message: '초기 구동 완료');
+    ServiceLog.recordRequest(
+        method: 'GET',
+        target: 'weather/kma',
+        statusCode: 200,
+        durationMs: 3400);
+    ServiceLog.record(
+        category: 'work',
+        level: 'warning',
+        code: 'WORK-WARN',
+        message: '근무 시간 확인 필요');
+    ServiceLog.record(
+        category: 'auth',
+        level: 'error',
+        code: 'AUTH-ERR',
+        message: '인증 토큰 Bearer hidden-token 만료');
+    ServiceLog.record(
+        category: 'startup', code: 'BOOT-READY', message: '초기 구동 완료 재확인');
+
+    await ServiceLog.flush();
+    expect(ServiceLog.debugWriteCount, 1);
+
+    // Interleaved weather/kma + BOOT-READY collapsed into 4 unique entries.
+    expect(ServiceLog.entries.length, 4);
+    final weatherEntry =
+        ServiceLog.entries.firstWhere((e) => e.code == 'REQ-GET-WEATHER-KMA');
+    expect(weatherEntry.count, 2);
+    expect(weatherEntry.durationMs, 3400);
+    expect(weatherEntry.maxDurationMs, 3400);
+    expect(weatherEntry.message, contains('지연 응답'));
+
+    final textReport = ServiceLog.exportTextSummary(
+      traceId: 'trace-summary',
+      appVersion: '1.31.0+62',
+    );
+    expect(textReport, contains('[수호천사 서비스 진단 요약]'));
+    expect(textReport, contains('지연 1건'));
+    expect(textReport, contains('WORK-WARN'));
+    expect(textReport, contains('AUTH-ERR'));
+    expect(textReport.contains('hidden-token'), isFalse);
+
+    final removed = await ServiceLog.clearInfoOnly();
+    expect(removed, 2);
+    expect(ServiceLog.entries.length, 2);
+    expect(ServiceLog.entries.every((e) => e.level != 'info'), isTrue);
+  });
 }

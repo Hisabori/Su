@@ -59,6 +59,51 @@ class ResultLogScreen extends StatefulWidget {
     return buffer.toString().trimRight();
   }
 
+  static String formatBatchSummary(
+    List<Map<String, dynamic>> records, {
+    String scopeLabel = '표시 목록',
+  }) {
+    DateTime? parse(Object? v) =>
+        DateTime.tryParse(v?.toString() ?? '')?.toLocal();
+    String fmtDay(DateTime? t) => t == null
+        ? '날짜 미확인'
+        : '${t.year}-${t.month.toString().padLeft(2, '0')}-${t.day.toString().padLeft(2, '0')}';
+
+    var submitted = 0, pending = 0, verifiedMinutes = 0;
+    for (final r in records) {
+      if (r['server_submitted'] == true) {
+        submitted++;
+      } else {
+        pending++;
+      }
+      final hours = WorkHours.forDisplay(r);
+      if (hours.isComplete) {
+        final diff = hours.end!.difference(hours.start!).inMinutes;
+        if (diff > 0) verifiedMinutes += diff;
+      }
+    }
+
+    final out = StringBuffer()
+      ..writeln('[수호천사 근무 기록 목록 요약]')
+      ..writeln('범위: $scopeLabel (${records.length}건)')
+      ..writeln('저장 상태: 서버 저장 $submitted건 · 확인 필요 $pending건');
+    if (verifiedMinutes > 0) {
+      final h = verifiedMinutes ~/ 60;
+      final m = verifiedMinutes % 60;
+      out.writeln('확인된 근무시간 합계: ${h > 0 ? '$h시간 ' : ''}${m > 0 || h == 0 ? '$m분' : ''}'.trimRight());
+    }
+    for (final r in records) {
+      final hours = WorkHours.forDisplay(r);
+      final day = parse(r['ended_at']) ?? parse(r['started_at']) ?? hours.start;
+      final status = r['server_submitted'] == true
+          ? '저장완료${r['result_id'] != null ? '(#${r['result_id']})' : ''}'
+          : '미확인';
+      out.writeln(
+          '- [${fmtDay(day)}] ${r['work_name'] ?? '근무 기록'} · ${hours.durationLabel} · $status');
+    }
+    return out.toString().trimRight();
+  }
+
   @override
   State<ResultLogScreen> createState() => _ResultLogScreenState();
 }
@@ -145,10 +190,21 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
     }
   }
 
+  Future<void> copyBatchSummary(List<Map<String, dynamic>> list) async {
+    if (list.isEmpty) return;
+    final scope = showAll ? '전체' : '오늘';
+    await Clipboard.setData(ClipboardData(
+        text: ResultLogScreen.formatBatchSummary(list, scopeLabel: scope)));
+    if (mounted) {
+      AppNotice.of(context).showSnackBar(
+          SnackBar(content: Text('표시 중인 근무 기록 ${list.length}건 요약을 복사했습니다.')));
+    }
+  }
+
   Widget summaryBanner(List<Map<String, dynamic>> all) {
     final now = DateTime.now();
     final monthDays = <String>{};
-    var submitted = 0, pending = 0;
+    var submitted = 0, pending = 0, monthMinutes = 0;
     for (final r in all) {
       if (r['server_submitted'] == true) {
         submitted++;
@@ -158,6 +214,11 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
       final t = date(r['ended_at']) ?? date(r['started_at']);
       if (t != null && t.year == now.year && t.month == now.month) {
         monthDays.add('${t.year}-${t.month}-${t.day}');
+        final hours = WorkHours.forDisplay(r);
+        if (hours.isComplete) {
+          final diff = hours.end!.difference(hours.start!).inMinutes;
+          if (diff > 0) monthMinutes += diff;
+        }
       }
     }
     Widget chip(String label, Color tone) => Container(
@@ -170,8 +231,16 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
               style: TextStyle(
                   fontSize: 12, fontWeight: FontWeight.w700, color: tone)),
         );
+    final monthDurationLabel = monthMinutes > 0
+        ? '${monthMinutes ~/ 60 > 0 ? '${monthMinutes ~/ 60}시간' : ''}'
+            '${monthMinutes % 60 > 0 ? '${monthMinutes ~/ 60 > 0 ? ' ' : ''}${monthMinutes % 60}분' : ''}'
+        : null;
     return Wrap(spacing: 8, runSpacing: 8, children: [
-      chip('이번 달 근무 ${monthDays.length}일', AppStyle.blueOf(context)),
+      chip(
+          monthDurationLabel == null
+              ? '이번 달 근무 ${monthDays.length}일'
+              : '이번 달 근무 ${monthDays.length}일 · $monthDurationLabel',
+          AppStyle.blueOf(context)),
       chip('서버 저장 $submitted건', AppStyle.mintOf(context)),
       if (pending > 0) chip('확인 필요 $pending건', AppStyle.coralOf(context)),
     ]);
@@ -414,70 +483,99 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
                 .toList();
             return Center(
                 child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: 800),
-                    child: ListView(padding: EdgeInsets.all(24), children: [
-                      if (logs.historyRecovered)
-                        Padding(
-                            padding: const EdgeInsets.only(bottom: 16),
-                            child: Text(
-                                '일부 손상된 기록을 제외하고 표시했습니다. 원본은 복구용으로 보존했습니다.')),
-                      Row(children: [
-                        AppChoiceChip(
-                            label: Text('오늘'),
-                            selected: !showAll,
-                            onSelected: (_) => setState(() => showAll = false)),
-                        SizedBox(width: 12),
-                        AppChoiceChip(
-                            label: Text('전체'),
-                            selected: showAll,
-                            onSelected: (_) => setState(() => showAll = true)),
-                      ]),
-                      SizedBox(height: 14),
-                      AppTextField(
-                          controller: search,
-                          onChanged: (v) => setState(() => recordQuery = v),
-                          decoration: InputDecoration(
-                              labelText: '근무기록 검색',
-                              hintText: '근무명 · 날짜 · 결과 번호',
-                              prefixIcon: const AppSymbol(Icons.search),
-                              suffixIcon: recordQuery.isEmpty
-                                  ? null
-                                  : IconButton(
-                                      tooltip: '기록 검색 지우기',
-                                      onPressed: () {
-                                        search.clear();
-                                        setState(() => recordQuery = '');
-                                      },
-                                      icon: const AppSymbol(Icons.close)))),
-                      SizedBox(height: 12),
-                      Wrap(spacing: 8, runSpacing: 6, children: [
-                        for (final option in [
-                          (0, '모든 저장 상태'),
-                          (1, '저장 완료'),
-                          (2, '저장 확인 필요')
-                        ])
-                          AppChoiceChip(
-                              label: Text(option.$2),
-                              selected: statusFilter == option.$1,
-                              onSelected: (_) =>
-                                  setState(() => statusFilter = option.$1)),
-                      ]),
-                      SizedBox(height: 12),
-                      Text('표시 중 ${visible.length}건',
-                          style: const TextStyle(fontWeight: FontWeight.w600)),
-                      if (snapshot.data!.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        summaryBanner(snapshot.data!),
-                      ],
-                      SizedBox(height: 14),
-                      Text('이 기기에 저장된 기록입니다. 저장 미확인 기록은 날짜와 관계없이 표시합니다.',
-                          style: TextStyle(color: AppStyle.mutedOf(context))),
-                      SizedBox(height: 20),
-                      if (visible.isEmpty)
-                        Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Text('표시할 근무 기록이 없습니다. 전체 기록도 확인해 주세요.')),
-                      ...visible.map(recordCard),
-                    ])));
+                    constraints: const BoxConstraints(maxWidth: 800),
+                    child: ListView.builder(
+                        padding: const EdgeInsets.all(24),
+                        itemCount: 1 + (visible.isEmpty ? 1 : visible.length),
+                        itemBuilder: (context, index) {
+                          if (index > 0) {
+                            if (visible.isEmpty) {
+                              return const Padding(
+                                  padding: EdgeInsets.all(24),
+                                  child: Text(
+                                      '표시할 근무 기록이 없습니다. 전체 기록도 확인해 주세요.'));
+                            }
+                            return recordCard(visible[index - 1]);
+                          }
+                          return Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (logs.historyRecovered)
+                                  const Padding(
+                                      padding: EdgeInsets.only(bottom: 16),
+                                      child: Text(
+                                          '일부 손상된 기록을 제외하고 표시했습니다. 원본은 복구용으로 보존했습니다.')),
+                                Row(children: [
+                                  AppChoiceChip(
+                                      label: const Text('오늘'),
+                                      selected: !showAll,
+                                      onSelected: (_) =>
+                                          setState(() => showAll = false)),
+                                  const SizedBox(width: 12),
+                                  AppChoiceChip(
+                                      label: const Text('전체'),
+                                      selected: showAll,
+                                      onSelected: (_) =>
+                                          setState(() => showAll = true)),
+                                  const Spacer(),
+                                  if (visible.isNotEmpty)
+                                    AppButton.plainIcon(
+                                        onPressed: () =>
+                                            copyBatchSummary(visible),
+                                        icon: const AppSymbol(
+                                            Icons.summarize_outlined,
+                                            size: 18),
+                                        label: const Text('목록 요약 복사')),
+                                ]),
+                                const SizedBox(height: 14),
+                                AppTextField(
+                                    controller: search,
+                                    onChanged: (v) =>
+                                        setState(() => recordQuery = v),
+                                    decoration: InputDecoration(
+                                        labelText: '근무기록 검색',
+                                        hintText: '근무명 · 날짜 · 결과 번호',
+                                        prefixIcon:
+                                            const AppSymbol(Icons.search),
+                                        suffixIcon: recordQuery.isEmpty
+                                            ? null
+                                            : IconButton(
+                                                tooltip: '기록 검색 지우기',
+                                                onPressed: () {
+                                                  search.clear();
+                                                  setState(
+                                                      () => recordQuery = '');
+                                                },
+                                                icon: const AppSymbol(
+                                                    Icons.close)))),
+                                const SizedBox(height: 12),
+                                Wrap(spacing: 8, runSpacing: 6, children: [
+                                  for (final option in const [
+                                    (0, '모든 저장 상태'),
+                                    (1, '저장 완료'),
+                                    (2, '저장 확인 필요')
+                                  ])
+                                    AppChoiceChip(
+                                        label: Text(option.$2),
+                                        selected: statusFilter == option.$1,
+                                        onSelected: (_) => setState(
+                                            () => statusFilter = option.$1)),
+                                ]),
+                                const SizedBox(height: 12),
+                                Text('표시 중 ${visible.length}건',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w600)),
+                                if (snapshot.data!.isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  summaryBanner(snapshot.data!),
+                                ],
+                                const SizedBox(height: 14),
+                                Text(
+                                    '이 기기에 저장된 기록입니다. 저장 미확인 기록은 날짜와 관계없이 표시합니다.',
+                                    style: TextStyle(
+                                        color: AppStyle.mutedOf(context))),
+                                const SizedBox(height: 20),
+                              ]);
+                        })));
           }));
 }
