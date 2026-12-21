@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'service_log_service.dart';
 
 enum WeatherKind { clear, cloud, fog, rain, snow, sleet, storm, unknown }
 
@@ -190,20 +192,63 @@ class WeatherService {
             'lat': latitude.toStringAsFixed(2),
             'lon': longitude.toStringAsFixed(2),
           });
-    final response = await _client
-        .get(uri,
-            headers: provider != 'open-meteo' && _sessionKey != null
-                ? {'X-Weather-Key': _sessionKey!}
-                : null)
-        .timeout(const Duration(seconds: 20));
+    final target =
+        provider == 'open-meteo' ? 'weather/open-meteo' : 'weather/kma';
+    final watch = Stopwatch()..start();
+    final http.Response response;
+    try {
+      response = await _client
+          .get(uri,
+              headers: provider != 'open-meteo' && _sessionKey != null
+                  ? {'X-Weather-Key': _sessionKey!}
+                  : null)
+          .timeout(const Duration(seconds: 20));
+    } on TimeoutException {
+      watch.stop();
+      ServiceLog.recordRequest(
+          method: 'GET',
+          target: target,
+          durationMs: watch.elapsedMilliseconds,
+          outcome: '응답 시간 초과',
+          level: 'warning');
+      rethrow;
+    } catch (_) {
+      watch.stop();
+      ServiceLog.recordRequest(
+          method: 'GET',
+          target: target,
+          durationMs: watch.elapsedMilliseconds,
+          outcome: '연결 실패',
+          level: 'error');
+      rethrow;
+    }
+    watch.stop();
     if (response.statusCode != 200) {
+      String? wxCode;
       if (provider != 'open-meteo') {
         try {
           final code = (jsonDecode(response.body) as Map)['error_code'];
+          if (code is String && RegExp(r'^WX-[A-Z-]+$').hasMatch(code)) {
+            wxCode = code;
+          }
           if (code == 'WX-NOT-CONFIGURED') {
+            ServiceLog.recordRequest(
+                method: 'GET',
+                target: target,
+                statusCode: response.statusCode,
+                durationMs: watch.elapsedMilliseconds,
+                outcome: wxCode,
+                level: 'warning');
             throw const WeatherUnavailable('날씨 설정에서 공공데이터포털 인증키를 입력해 주세요.');
           }
           if (code == 'WX-AUTH') {
+            ServiceLog.recordRequest(
+                method: 'GET',
+                target: target,
+                statusCode: response.statusCode,
+                durationMs: watch.elapsedMilliseconds,
+                outcome: wxCode,
+                level: 'warning');
             throw const WeatherUnavailable(
                 '기상청 이용 권한을 확인해 주세요. 인증키와 단기예보 활용승인이 필요합니다.');
           }
@@ -211,10 +256,22 @@ class WeatherService {
           rethrow;
         } catch (_) {/* Never expose upstream payloads. */}
       }
+      ServiceLog.recordRequest(
+          method: 'GET',
+          target: target,
+          statusCode: response.statusCode,
+          durationMs: watch.elapsedMilliseconds,
+          outcome: wxCode);
       throw const FormatException('weather unavailable');
     }
-    return WeatherNow.fromJson(
-        jsonDecode(response.body) as Map<String, dynamic>);
+    final parsed =
+        WeatherNow.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
+    ServiceLog.recordRequest(
+        method: 'GET',
+        target: target,
+        statusCode: response.statusCode,
+        durationMs: watch.elapsedMilliseconds);
+    return parsed;
   }
 
   void dispose() {

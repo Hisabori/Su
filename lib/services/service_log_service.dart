@@ -82,6 +82,7 @@ abstract final class ServiceLog {
     'auth': '인증',
     'work': '근무',
     'device': '수거기',
+    'request': '서버 요청',
     'network': '서비스 점검',
   };
 
@@ -104,6 +105,7 @@ abstract final class ServiceLog {
     _store = store;
     _entries.clear();
     _loaded = false;
+    _queue = Future<void>.value();
     revision.value++;
   }
 
@@ -202,6 +204,56 @@ abstract final class ServiceLog {
     }
   }
 
+  /// Records an outbound HTTP request using only sanitized method, route/action,
+  /// status code, fixed outcome label, and elapsed duration. Never pass URLs
+  /// with query parameters, headers, credentials, coordinates, or payloads.
+  static void recordRequest({
+    required String method,
+    required String target,
+    int? statusCode,
+    int? durationMs,
+    String? outcome,
+    String? level,
+  }) {
+    final safeMethod = method.trim().toUpperCase();
+    if (!const {'GET', 'POST', 'PUT', 'DELETE'}.contains(safeMethod)) return;
+    final cleanTarget = target
+        .split('?')
+        .first
+        .split('#')
+        .first
+        .replaceAll(RegExp(r'[^A-Za-z0-9/_:-]'), '')
+        .trim();
+    if (cleanTarget.isEmpty) return;
+    final resolvedLevel = level ??
+        (statusCode == null
+            ? 'error'
+            : statusCode >= 500
+                ? 'error'
+                : statusCode >= 400
+                    ? 'warning'
+                    : 'info');
+    final codeSuffix = cleanTarget
+        .toUpperCase()
+        .replaceAll(RegExp(r'[^A-Z0-9]+'), '-')
+        .replaceAll(RegExp(r'^-+|-+$'), '');
+    final rawCode = 'REQ-$safeMethod-$codeSuffix';
+    final safeCode = rawCode.length > 48 ? rawCode.substring(0, 48) : rawCode;
+    final statusPart =
+        statusCode != null ? 'HTTP $statusCode' : (outcome ?? '연결 실패');
+    final extraPart =
+        statusCode != null && outcome != null && outcome.isNotEmpty
+            ? ' ($outcome)'
+            : '';
+    record(
+      category: 'request',
+      level: resolvedLevel,
+      code: safeCode,
+      message: '$safeMethod $cleanTarget → $statusPart$extraPart',
+      durationMs: durationMs,
+    );
+  }
+
   static void recordDiagnostic(
       String area, String code, String errorId, String title) {
     final category = switch (area) {
@@ -256,8 +308,17 @@ abstract final class ServiceLog {
     Map<String, dynamic>? health,
   }) {
     final counts = <String, int>{'info': 0, 'warning': 0, 'error': 0};
+    var requestTotal = 0, requestErrors = 0, durationSum = 0, durationSamples = 0;
     for (final e in _entries) {
       counts[e.level] = (counts[e.level] ?? 0) + e.count;
+      if (e.category == 'request') {
+        requestTotal += e.count;
+        if (e.level == 'error') requestErrors += e.count;
+        if (e.durationMs != null) {
+          durationSum += e.durationMs!;
+          durationSamples++;
+        }
+      }
     }
     return const JsonEncoder.withIndent('  ').convert({
       'app': 'suho_angel',
@@ -266,6 +327,12 @@ abstract final class ServiceLog {
       'exported_at': DateTime.now().toUtc().toIso8601String(),
       'platform': kIsWeb ? 'web' : defaultTargetPlatform.name,
       'summary': counts,
+      'request_summary': {
+        'total': requestTotal,
+        'errors': requestErrors,
+        'avg_duration_ms':
+            durationSamples == 0 ? null : (durationSum / durationSamples).round(),
+      },
       if (health != null) 'health_check': health,
       'logs': _entries.reversed.map((e) => e.toJson()).toList(),
     });

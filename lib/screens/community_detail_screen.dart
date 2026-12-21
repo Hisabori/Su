@@ -3,7 +3,6 @@ import '../theme/app_style.dart';
 import '../widgets/loading_skeleton.dart';
 import '../widgets/app_icon.dart';
 import '../theme/glass_surface.dart';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../services/api_service.dart';
 import '../services/community_service.dart';
@@ -23,6 +22,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
   Map<String, dynamic>? post;
   List<Map<String, dynamic>> comments = [];
   final text = TextEditingController();
+  final _photoCache = CommunityPhotoBytesCache();
   String? cursor, error, commentId;
   bool loading = true,
       busy = false,
@@ -38,6 +38,7 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
 
   @override
   void dispose() {
+    _photoCache.clear();
     text.dispose();
     super.dispose();
   }
@@ -207,18 +208,15 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
   }
 
   Widget photo(Object? value) {
-    if (value is! Map || value['data'] is! String) {
-      return const SizedBox.shrink();
-    }
-    try {
-      return Padding(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          child: Image.memory(base64Decode(value['data'] as String),
-              semanticLabel: '첨부 사진',
-              errorBuilder: (_, __, ___) => const Text('사진을 표시하지 못했습니다.')));
-    } on FormatException {
-      return const Text('사진을 표시하지 못했습니다.');
-    }
+    final (bytes, :invalid) = _photoCache.resolve(value);
+    if (invalid) return const Text('사진을 표시하지 못했습니다.');
+    if (bytes == null) return const SizedBox.shrink();
+    return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Image.memory(bytes,
+            gaplessPlayback: true,
+            semanticLabel: '첨부 사진',
+            errorBuilder: (_, __, ___) => const Text('사진을 표시하지 못했습니다.')));
   }
 
   @override

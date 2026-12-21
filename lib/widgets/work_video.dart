@@ -6,6 +6,9 @@ import 'package:video_player/video_player.dart';
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 import '../config/api_config.dart';
 
+double safeVideoAspectRatio(double aspectRatio) =>
+    aspectRatio.isFinite && aspectRatio > 0 ? aspectRatio : 16 / 9;
+
 class WorkVideo extends StatefulWidget {
   final String source;
   final void Function(bool)? onFinished;
@@ -22,12 +25,21 @@ class WorkVideo extends StatefulWidget {
 }
 
 class _WorkVideoState extends State<WorkVideo> with WidgetsBindingObserver {
+  static final _disposedControllers = Expando<bool>('disposedVideoController');
   VideoPlayerController? video;
   YoutubePlayerController? youtube;
   StreamSubscription<YoutubePlayerValue>? youtubeEvents;
   String? error;
   bool reported = false, foreground = true, retrying = false;
   int generation = 0;
+
+  Future<void> _disposeVideo(VideoPlayerController? controller) async {
+    if (controller == null || _disposedControllers[controller] == true) return;
+    _disposedControllers[controller] = true;
+    try {
+      await controller.dispose();
+    } catch (_) {}
+  }
   void report(bool success) {
     if (!reported && mounted) {
       reported = true;
@@ -64,7 +76,7 @@ class _WorkVideoState extends State<WorkVideo> with WidgetsBindingObserver {
     youtube = null;
     youtubeEvents = null;
     try {
-      await prior?.dispose();
+      await _disposeVideo(prior);
       await priorEvents?.cancel();
       await priorYoutube?.close();
       if (!mounted) return;
@@ -123,7 +135,10 @@ class _WorkVideoState extends State<WorkVideo> with WidgetsBindingObserver {
     video = controller;
     try {
       await controller.initialize().timeout(const Duration(seconds: 20));
-      if (!mounted || video != controller) return;
+      if (!mounted || video != controller) {
+        unawaited(_disposeVideo(controller));
+        return;
+      }
       controller.addListener(() {
         if (!mounted || video != controller) return;
         if (controller.value.hasError) {
@@ -136,7 +151,10 @@ class _WorkVideoState extends State<WorkVideo> with WidgetsBindingObserver {
       });
       if (mounted) setState(() {});
     } catch (_) {
-      if (!mounted || video != controller) return;
+      final current = video == controller;
+      if (current) video = null;
+      unawaited(_disposeVideo(controller));
+      if (!mounted || !current) return;
       setState(() => error = '영상을 불러오지 못했습니다.');
       report(false);
     }
@@ -166,7 +184,9 @@ class _WorkVideoState extends State<WorkVideo> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    video?.dispose();
+    final prior = video;
+    video = null;
+    unawaited(_disposeVideo(prior));
     youtubeEvents?.cancel();
     youtube?.close();
     super.dispose();
@@ -197,7 +217,7 @@ class _WorkVideoState extends State<WorkVideo> with WidgetsBindingObserver {
     }
     return Column(children: [
       AspectRatio(
-          aspectRatio: controller.value.aspectRatio,
+          aspectRatio: safeVideoAspectRatio(controller.value.aspectRatio),
           child: VideoPlayer(controller)),
       VideoProgressIndicator(controller, allowScrubbing: true),
       IconButton(

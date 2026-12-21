@@ -5,12 +5,13 @@ import 'local_store.dart';
 
 /// An origin/device-local checkpoint, never an automatic server submission.
 class WorkDraftService {
+  static final _signatureCache = Expando<String>('workDraftSignature');
   final LocalStore store;
   Future<void> _writes = Future<void>.value();
   WorkDraftService({LocalStore? store})
       : store = store ?? const SecureLocalStore();
 
-  String signature(WorkInfo work) => sha256
+  String signature(WorkInfo work) => _signatureCache[work] ??= sha256
       .convert(utf8.encode(jsonEncode([
         work.id,
         work.processVersionId,
@@ -49,9 +50,9 @@ class WorkDraftService {
 
   Future<Map<String, dynamic>?> load(int user, WorkInfo work,
       {DateTime? now}) async {
-    final raw = await store.read('recovery_work_draft_$user');
-    if (raw == null) return null;
     try {
+      final raw = await store.read('recovery_work_draft_$user');
+      if (raw == null) return null;
       final value = jsonDecode(raw) as Map<String, dynamic>;
       if (value['schema'] != 1 ||
           value['user'] != user ||
@@ -113,9 +114,7 @@ class WorkDraftService {
         }
       }
       return state;
-    } on FormatException {
-      return null;
-    } on TypeError {
+    } catch (_) {
       return null;
     }
   }

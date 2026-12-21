@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'service_log_service.dart';
 
 class BusFailure implements Exception {
   const BusFailure(this.code);
@@ -54,19 +56,37 @@ class BusService {
   Future<BusInfo> arrivals(String city, String node) =>
       _get({'mode': 'arrivals', 'cityCode': city, 'nodeId': node});
   Future<BusInfo> _get(Map<String, String> query) async {
+    final target = query['mode'] == 'stops' ? 'bus/stops' : 'bus/arrivals';
+    final watch = Stopwatch()..start();
+    http.Response? response;
     try {
-      final response = await _client
+      response = await _client
           .get(Uri.base
               .replace(path: '/api/bus', queryParameters: query, fragment: ''))
           .timeout(const Duration(seconds: 12));
+      watch.stop();
       final data = jsonDecode(utf8.decode(response.bodyBytes));
       if (response.statusCode != 200) {
         final code = data is Map ? data['error_code'] : null;
-        throw BusFailure(code is String && errorCodes.contains(code)
-            ? code
-            : 'BUS-UPSTREAM');
+        final safeCode =
+            code is String && errorCodes.contains(code) ? code : 'BUS-UPSTREAM';
+        ServiceLog.recordRequest(
+            method: 'GET',
+            target: target,
+            statusCode: response.statusCode,
+            durationMs: watch.elapsedMilliseconds,
+            outcome: safeCode,
+            level: response.statusCode >= 500 ? 'error' : 'warning');
+        throw BusFailure(safeCode);
       }
       if (data is! Map || data['source'] != 'tago' || data['items'] is! List) {
+        ServiceLog.recordRequest(
+            method: 'GET',
+            target: target,
+            statusCode: response.statusCode,
+            durationMs: watch.elapsedMilliseconds,
+            outcome: 'BUS-RESPONSE',
+            level: 'error');
         throw const BusFailure('BUS-RESPONSE');
       }
       final rows = data['items'] as List;
@@ -78,17 +98,47 @@ class BusService {
                       item['nodeId'] is! String ||
                       item['cityCode'] is! String
                   : item['route'] is! String))) {
+        ServiceLog.recordRequest(
+            method: 'GET',
+            target: target,
+            statusCode: response.statusCode,
+            durationMs: watch.elapsedMilliseconds,
+            outcome: 'BUS-RESPONSE',
+            level: 'error');
         throw const BusFailure('BUS-RESPONSE');
       }
-      return BusInfo(
+      final parsed = BusInfo(
           (data['items'] as List)
               .map((e) => Map<String, dynamic>.from(e as Map))
               .toList(),
           DateTime.parse(data['fetchedAt'] as String),
           data['truncated'] == true);
+      ServiceLog.recordRequest(
+          method: 'GET',
+          target: target,
+          statusCode: response.statusCode,
+          durationMs: watch.elapsedMilliseconds);
+      return parsed;
     } on BusFailure {
       rethrow;
+    } on TimeoutException {
+      watch.stop();
+      ServiceLog.recordRequest(
+          method: 'GET',
+          target: target,
+          durationMs: watch.elapsedMilliseconds,
+          outcome: '응답 시간 초과',
+          level: 'warning');
+      throw const BusFailure('BUS-UPSTREAM');
     } catch (_) {
+      watch.stop();
+      ServiceLog.recordRequest(
+          method: 'GET',
+          target: target,
+          statusCode: response?.statusCode,
+          durationMs: watch.elapsedMilliseconds,
+          outcome: 'BUS-UPSTREAM',
+          level: 'error');
       throw const BusFailure('BUS-UPSTREAM');
     }
   }

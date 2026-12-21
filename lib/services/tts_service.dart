@@ -42,6 +42,8 @@ class TtsService {
   final FlutterTts tts;
   int _generation = 0;
   double speed = 1.0;
+  Map<String, String>? _cachedVoice;
+  bool _voiceResolved = false;
   void Function(bool)? onSpeakingChanged;
   TtsService({FlutterTts? engine}) : tts = engine ?? FlutterTts() {
     if (!kIsWeb) {
@@ -50,6 +52,11 @@ class TtsService {
       tts.setCancelHandler(() => onSpeakingChanged?.call(false));
       tts.setErrorHandler((_) => onSpeakingChanged?.call(false));
     }
+  }
+
+  void resetVoiceCache() {
+    _cachedVoice = null;
+    _voiceResolved = false;
   }
   Future<void> speak(String text) async {
     final content = prepareSpeechText(text);
@@ -75,10 +82,15 @@ class TtsService {
     await tts.setLanguage('ko-KR');
     if (generation != _generation) return;
     try {
-      final voices = await tts.getVoices.timeout(const Duration(seconds: 2));
-      if (generation != _generation) return;
-      final voice = voices is List ? preferredKoreanVoice(voices) : null;
-      if (voice != null) await tts.setVoice(voice);
+      if (!_voiceResolved) {
+        final voices = await tts.getVoices.timeout(const Duration(seconds: 2));
+        if (generation != _generation) return;
+        if (voices is List && voices.isNotEmpty) {
+          _cachedVoice = preferredKoreanVoice(voices);
+          _voiceResolved = true;
+        }
+      }
+      if (_cachedVoice != null) await tts.setVoice(_cachedVoice!);
     } catch (_) {/* Default Korean voice remains usable. */}
     if (generation != _generation) return;
     await tts.setSpeechRate((0.48 * speed).clamp(.3, .65));
@@ -92,11 +104,16 @@ class TtsService {
 
   Future<void> stop() async {
     _generation++;
-    if (kIsWeb) {
-      web.stopWeb();
-    } else {
-      await tts.stop();
+    try {
+      if (kIsWeb) {
+        web.stopWeb();
+      } else {
+        await tts.stop();
+      }
+    } catch (_) {
+      /* Speaking indicator must still reset if platform engine throws. */
+    } finally {
+      onSpeakingChanged?.call(false);
     }
-    onSpeakingChanged?.call(false);
   }
 }

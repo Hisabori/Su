@@ -53,33 +53,37 @@ class SpeechService {
     if (!_ready || request != _generation) return false;
     if (speech.isListening) {
       _acceptErrors = false;
-      await speech.cancel();
+      try {
+        await speech.cancel();
+      } catch (_) {}
     }
     if (request != _generation) return false;
     _acceptErrors = true;
     var delivered = false;
-    await speech.listen(
-      listenOptions: SpeechListenOptions(
-          localeId: 'ko-KR',
-          partialResults: false,
-          cancelOnError: true,
-          listenMode: ListenMode.confirmation,
-          listenFor: const Duration(seconds: 15),
-          pauseFor: const Duration(seconds: 4)),
-      onResult: (result) {
-        // Some engines report "done" before their final transcript.
-        if (request != _generation ||
-            delivered ||
-            !result.finalResult ||
-            result.recognizedWords.trim().isEmpty) {
-          return;
-        }
-        delivered = true;
-        _acceptErrors = false;
-        onResult(result.recognizedWords);
-        onListeningChanged?.call(false);
-      },
-    );
+    await speech
+        .listen(
+          listenOptions: SpeechListenOptions(
+              localeId: 'ko-KR',
+              partialResults: false,
+              cancelOnError: true,
+              listenMode: ListenMode.confirmation,
+              listenFor: const Duration(seconds: 15),
+              pauseFor: const Duration(seconds: 4)),
+          onResult: (result) {
+            // Some engines report "done" before their final transcript.
+            if (request != _generation ||
+                delivered ||
+                !result.finalResult ||
+                result.recognizedWords.trim().isEmpty) {
+              return;
+            }
+            delivered = true;
+            _acceptErrors = false;
+            onResult(result.recognizedWords);
+            onListeningChanged?.call(false);
+          },
+        )
+        .timeout(const Duration(seconds: 8));
     if (request != _generation || delivered) return false;
     onListeningChanged?.call(speech.isListening);
     return speech.isListening;
@@ -88,7 +92,12 @@ class SpeechService {
   Future<void> stop() async {
     _generation++;
     _acceptErrors = false;
-    await speech.cancel();
-    onListeningChanged?.call(false);
+    try {
+      await speech.cancel();
+    } catch (_) {
+      /* Guarantee listening indicator resets even if platform cancel throws. */
+    } finally {
+      onListeningChanged?.call(false);
+    }
   }
 }

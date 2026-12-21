@@ -12,6 +12,7 @@ import '../services/api_service.dart';
 import '../services/passkey_service.dart';
 import '../services/app_preferences.dart';
 import '../services/session_restore_service.dart';
+import 'secret_angel_haven_screen.dart';
 import 'service_log_screen.dart';
 import 'work_screen.dart';
 import '../widgets/login_notice.dart';
@@ -410,6 +411,12 @@ class _LoginScreenState extends State<LoginScreen> {
         )));
   }
 
+  void openSecretHaven() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const SecretAngelHavenScreen()),
+    );
+  }
+
   Widget betaLayout(BuildContext context) => Scaffold(
         body: SafeArea(child: LayoutBuilder(builder: (context, constraints) {
           final wide = constraints.maxWidth >= 850 ||
@@ -426,11 +433,16 @@ class _LoginScreenState extends State<LoginScreen> {
               crossAxisAlignment:
                   wide ? CrossAxisAlignment.start : CrossAxisAlignment.center,
               children: [
-                Image.asset('assets/images/logo.png',
-                    color: AppStyle.isDark(context) ? Color(0xFFE0F1E9) : null,
-                    height: wide ? (short ? 72 : 134) : 64,
-                    fit: BoxFit.contain,
-                    semanticLabel: '수호천사'),
+                EasterEggTrigger(
+                  key: const ValueKey('login-logo-easter-egg'),
+                  onTriggered: openSecretHaven,
+                  child: Image.asset('assets/images/logo.png',
+                      color:
+                          AppStyle.isDark(context) ? Color(0xFFE0F1E9) : null,
+                      height: wide ? (short ? 72 : 134) : 64,
+                      fit: BoxFit.contain,
+                      semanticLabel: '수호천사'),
+                ),
                 SizedBox(height: wide ? 24 : 12),
                 Text(wide ? '함께하는 근무,\n더 편안한 하루' : '오늘의 근무를 편안하게',
                     textAlign: wide ? TextAlign.start : TextAlign.center,
@@ -510,12 +522,16 @@ class _LoginScreenState extends State<LoginScreen> {
                   ? (constraints.maxWidth * .42).clamp(280.0, 420.0)
                   : (constraints.maxWidth * .84).clamp(260.0, 430.0));
           final logoHeight = (180 * scale).clamp(140.0, 210.0);
-          final logo = Image.asset('assets/images/logo.png',
-              color: AppStyle.isDark(context) ? Color(0xFFE0F1E9) : null,
-              height:
-                  landscape ? (logoHeight * 1.18).clamp(170, 250) : logoHeight,
-              fit: BoxFit.contain,
-              semanticLabel: '수호천사');
+          final logo = EasterEggTrigger(
+              key: const ValueKey('login-logo-easter-egg'),
+              onTriggered: openSecretHaven,
+              child: Image.asset('assets/images/logo.png',
+                  color: AppStyle.isDark(context) ? Color(0xFFE0F1E9) : null,
+                  height: landscape
+                      ? (logoHeight * 1.18).clamp(170, 250)
+                      : logoHeight,
+                  fit: BoxFit.contain,
+                  semanticLabel: '수호천사'));
           return GestureDetector(
             onTap: () => FocusScope.of(context).unfocus(),
             behavior: HitTestBehavior.translucent,
@@ -558,25 +574,31 @@ class _LoginScreenState extends State<LoginScreen> {
                           children: [
                             Align(
                                 alignment: Alignment.centerLeft,
-                                child: Container(
-                                    padding: const EdgeInsets.all(14),
-                                    decoration: BoxDecoration(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .primary
-                                            .withValues(alpha: .1),
-                                        borderRadius:
-                                            BorderRadius.circular(18)),
-                                    child: AppSymbol(
-                                        Icons.health_and_safety_outlined,
-                                        size: 32,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .primary))),
+                                child: EasterEggTrigger(
+                                    key: const ValueKey('login-logo-easter-egg'),
+                                    onTriggered: openSecretHaven,
+                                    child: Container(
+                                        padding: const EdgeInsets.all(14),
+                                        decoration: BoxDecoration(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .primary
+                                                .withValues(alpha: .1),
+                                            borderRadius:
+                                                BorderRadius.circular(18)),
+                                        child: AppSymbol(
+                                            Icons.health_and_safety_outlined,
+                                            size: 32,
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .primary)))),
                             const SizedBox(height: 20),
-                            Text('수호천사',
-                                style:
-                                    Theme.of(context).textTheme.headlineLarge),
+                            EasterEggTrigger(
+                                onTriggered: openSecretHaven,
+                                child: Text('수호천사',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .headlineLarge)),
                             const SizedBox(height: 8),
                             Text('오늘의 근무를 편안하게',
                                 style: TextStyle(

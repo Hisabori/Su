@@ -6,7 +6,6 @@ import '../widgets/app_icon.dart';
 import '../theme/app_style.dart';
 import '../theme/glass_surface.dart';
 import 'package:flutter/material.dart';
-import 'dart:convert';
 import 'dart:async';
 import '../services/community_draft_service.dart';
 import '../utils/community_utils.dart';
@@ -538,6 +537,7 @@ class _CommunityComposerState extends State<CommunityComposer> {
   }
 
   Map<String, dynamic>? image;
+  final _photoCache = CommunityPhotoBytesCache();
   bool picking = false;
   Future<void> pickPhoto() async {
     if (picking || saving) return;
@@ -559,6 +559,7 @@ class _CommunityComposerState extends State<CommunityComposer> {
   @override
   void dispose() {
     draftTimer?.cancel();
+    _photoCache.clear();
     title.removeListener(scheduleDraft);
     body.removeListener(scheduleDraft);
     if (!editing && !published && draftReady) {
@@ -673,12 +674,25 @@ class _CommunityComposerState extends State<CommunityComposer> {
                             icon: AppSymbol(Icons.add_photo_alternate_outlined),
                             label: Text(picking ? '사진 준비 중…' : '사진 첨부')),
                       if (image != null) ...[
-                        Image.memory(base64Decode(image!['data'] as String),
-                            height: 180, semanticLabel: '첨부할 사진'),
+                        () {
+                          final (bytes, :invalid) = _photoCache.resolve(image);
+                          if (invalid || bytes == null) {
+                            return const Text('사진을 표시하지 못했습니다.');
+                          }
+                          return Image.memory(bytes,
+                              height: 180,
+                              gaplessPlayback: true,
+                              semanticLabel: '첨부할 사진',
+                              errorBuilder: (_, __, ___) =>
+                                  const Text('사진을 표시하지 못했습니다.'));
+                        }(),
                         AppButton.plain(
                             onPressed: saving
                                 ? null
-                                : () => setState(() => image = null),
+                                : () => setState(() {
+                                      image = null;
+                                      _photoCache.clear();
+                                    }),
                             child: Text('사진 제거')),
                         Text('사진 1장 · 최대 512KB · 위치 정보 없이 전송'),
                       ],

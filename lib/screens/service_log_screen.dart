@@ -11,6 +11,7 @@ import '../theme/app_style.dart';
 import '../theme/glass_surface.dart';
 import '../widgets/app_activity_indicator.dart';
 import '../widgets/ios_controls.dart';
+import 'secret_angel_haven_screen.dart';
 
 class ServiceLogScreen extends StatefulWidget {
   const ServiceLogScreen({
@@ -264,6 +265,7 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
                 builder: (context, _, __) {
                   final all = ServiceLog.entries.reversed.toList();
                   var infoCount = 0, warnCount = 0, errorCount = 0;
+                  var requestCount = 0, durationSum = 0, durationSamples = 0;
                   for (final e in all) {
                     if (e.level == 'error') {
                       errorCount += e.count;
@@ -272,7 +274,17 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
                     } else {
                       infoCount += e.count;
                     }
+                    if (e.category == 'request') {
+                      requestCount += e.count;
+                      if (e.durationMs != null) {
+                        durationSum += e.durationMs!;
+                        durationSamples++;
+                      }
+                    }
                   }
+                  final avgMs = durationSamples == 0
+                      ? null
+                      : (durationSum / durationSamples).round();
                   final q = query.trim().toLowerCase();
                   final filtered = all.where((e) {
                     if (selectedLevel.isNotEmpty && e.level != selectedLevel) {
@@ -312,12 +324,24 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
                                       ),
                                     ),
                                   ),
-                                  Text(
-                                    'v$appVersion',
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppStyle.mutedOf(context),
+                                  EasterEggTrigger(
+                                    key: const ValueKey(
+                                        'service-log-version-easter-egg'),
+                                    onTriggered: () => Navigator.of(context)
+                                        .push(MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                const SecretAngelHavenScreen())),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 4, vertical: 2),
+                                      child: Text(
+                                        'v$appVersion',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppStyle.mutedOf(context),
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -340,6 +364,12 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
                                       const Color(0xFFD97706)),
                                   _pill(context, '오류 $errorCount건',
                                       AppStyle.coralOf(context)),
+                                  _pill(
+                                      context,
+                                      avgMs == null
+                                          ? '서버 요청 $requestCount건'
+                                          : '서버 요청 $requestCount건 · 평균 ${avgMs}ms',
+                                      AppStyle.blueOf(context)),
                                 ],
                               ),
                               const SizedBox(height: 16),

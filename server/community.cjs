@@ -3,6 +3,7 @@ const {createMaintenance}=require('./maintenance.cjs');
 const {createCollector}=require('./collector.cjs');
 const {createAccess}=require('./access.cjs');
 const {createFeatures,validateImage}=require('./community_features.cjs');
+const {createRequestLog}=require('./request_log.cjs');
 const UPSTREAM='https://api-suho1004.innaim.com';
 const sha=value=>createHash('sha256').update(value).digest('hex');
 class CommunityError extends Error {constructor(status,message,errorCode){super(message);this.status=status;this.errorCode=errorCode;}}
@@ -16,20 +17,24 @@ const authorFor=data=>{
 };
 const publicPost=(post,userId)=>({id:post.id,title:post.title,body:post.body,author:post.author,
  updatedAt:post.updatedAt??null,hasImage:!!post.image,createdAt:post.createdAt,mine:post.ownerId===userId});
-function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[]}){
+function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[],requestLog}){
+ const logs=requestLog||createRequestLog({now});
  async function read(path){
   const result=await blob.get(path,{access:'private',useCache:false});
   if(!result||result.statusCode!==200)return null;
   return JSON.parse(await new Response(result.stream).text());
  }
  async function write(path,data){return blob.put(path,JSON.stringify(data),{access:'private',contentType:'application/json',addRandomSuffix:false,allowOverwrite:false});}
- async function upstream(path,body,token,packet=true){
+ async function upstream(path,body,token,packet=true,silentOk=false){
+  const started=now(),route='upstream/'+(path.split('/').filter(Boolean).pop()||'api');
   let response;
   try {response=await fetcher(UPSTREAM+path,{method:'PUT',headers:{'Content-Type':'application/json; charset=utf-8','Accept':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})},body:JSON.stringify({... (packet?{packetid:`${path.split('/').pop()}_${now()}`} : {}), ...body}),signal:AbortSignal.timeout(20000)});}
-  catch {fail(502,'로그인 서버에 연결하지 못했습니다. 다시 시도해 주세요.');}
+  catch {logs.record({method:'PUT',route,status:null,durationMs:now()-started,errorCode:'UPSTREAM_UNREACHABLE',level:'error'});fail(502,'로그인 서버에 연결하지 못했습니다. 다시 시도해 주세요.');}
   let data;
-  try{data=await response.json();if(typeof data==='string')data=JSON.parse(data);}catch{fail(502,'로그인 서버 응답을 확인하지 못했습니다.');}
-  if(!data||typeof data!=='object'||Array.isArray(data))fail(502,'로그인 서버 응답을 확인하지 못했습니다.');
+  try{data=await response.json();if(typeof data==='string')data=JSON.parse(data);}catch{logs.record({method:'PUT',route,status:response.status,durationMs:now()-started,errorCode:'UPSTREAM_INVALID_BODY',level:'error'});fail(502,'로그인 서버 응답을 확인하지 못했습니다.');}
+  if(!data||typeof data!=='object'||Array.isArray(data)){logs.record({method:'PUT',route,status:response.status,durationMs:now()-started,errorCode:'UPSTREAM_INVALID_BODY',level:'error'});fail(502,'로그인 서버 응답을 확인하지 못했습니다.');}
+  const ret=Number(data.ret),ok=response.status>=200&&response.status<300&&(!Number.isFinite(ret)||ret===0||ret===1);
+  if(!(silentOk&&ok))logs.record({method:'PUT',route,action:Number.isFinite(ret)?`ret_${ret}`:null,status:response.status,durationMs:now()-started,level:response.status>=500?'error':ok?'info':'warning'});
   return {status:response.status,data};
  }
  async function login(body,headers){
@@ -47,7 +52,7 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[]}){
    return {status:result.status,data:{...result.data,community_session:secret,pwa_admin:body.username.trim()==='cesco31',device_history_enabled:!!(partner&&kiosk),access_recorded:accessResult.access_recorded,access_error_code:accessResult.error_code}};
   }catch{return {status:result.status,data:{...result.data,community_session_error_code:'SESSION_STORAGE_UNAVAILABLE',access_recorded:accessResult.access_recorded,access_error_code:accessResult.error_code}};}
  }
- async function authenticate(headers,{collectorOnly=false}={}){
+ async function authenticate(headers,{collectorOnly=false,silentOk=false}={}){
   const match=/^Bearer (\S+)$/.exec(headers.authorization||'');
   const secret=headers['x-community-session'];
   if(!match||typeof secret!=='string'||!/^[a-f0-9]{64}$/.test(secret))fail(401,'커뮤니티를 이용하려면 다시 로그인해 주세요.');
@@ -55,7 +60,7 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[]}){
   if(!session)fail(401,'서버 기기 연결 정보가 없습니다. 근무를 마친 뒤 다시 로그인해 주세요.',collectorOnly?'DVC-001':undefined);
   if(session.tokenHash!==sha(match[1]))fail(401,'로그인 계정의 연결 정보가 일치하지 않습니다. 근무를 마친 뒤 다시 로그인해 주세요.',collectorOnly?'DVC-004':undefined);
   if(!collectorOnly&&session.expiresAt<=now())fail(401,'커뮤니티 로그인이 만료되었습니다. 다시 로그인해 주세요.');
-  const verified=await upstream('/api/user/validate_token',{token:match[1]},match[1]);
+  const verified=await upstream('/api/user/validate_token',{token:match[1]},match[1],true,silentOk);
   if(verified.status!==200||Number(verified.data.ret)!==1)fail(401,'서버 로그인이 만료되었거나 해제되었습니다. 근무를 마친 뒤 다시 로그인해 주세요.',collectorOnly?'DVC-005':undefined);
   return {...session,path};
  }
@@ -67,11 +72,11 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[]}){
  const access=createAccess({blob,fetcher,now,adminIds});
  const collector=createCollector({blob,read,write,upstream,fail,now});
  const features=createFeatures({blob,read,write,postPath,publicPost,fail,now,adminIds});
- return async function handle(body,headers={}){
+ async function coreHandle(body,headers={}){
   if(!body||typeof body!=='object'||Array.isArray(body)||Buffer.byteLength(JSON.stringify(body))>(body.action==='create'?750000:16384))fail(400,'요청 내용을 확인해 주세요.');
   if(body.action==='login')return login(body,headers);
   let session;
-  try {session=await authenticate(headers,{collectorOnly:['device_history','device_sample'].includes(body.action)});}catch(error){
+  try {session=await authenticate(headers,{collectorOnly:['device_history','device_sample'].includes(body.action),silentOk:body.action==='pwa_admin_requests'});}catch(error){
    if(['device_history','device_sample'].includes(body.action)){
     if(error instanceof CommunityError)error.errorCode=error.errorCode||(error.status>=500?'DVC-104':'DVC-001');
     else throw new CommunityError(503,'서버 기기 세션을 확인하지 못했습니다.','DVC-001');
@@ -81,6 +86,11 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[]}){
   if(typeof body.action==='string'&&body.action.startsWith('pwa_admin_')){
    if(session.pwaAdmin!==true)fail(403,'PWA 관리 권한이 없습니다. cesco31 계정으로 다시 로그인해 주세요.');
    if(body.action==='pwa_admin_status')return {status:200,data:{...await maintenance.get(),storageBackend:blob.backend||'blob'}};
+   if(body.action==='pwa_admin_requests'){
+    const limit=body.limit==null?100:Number(body.limit);
+    if(!Number.isInteger(limit)||limit<1||limit>200)fail(400,'조회 개수를 확인해 주세요.');
+    return {status:200,data:{records:logs.list({limit}),summary:logs.summary()}};
+   }
    if(body.action==='pwa_admin_maintenance'){
     if(typeof body.active!=='boolean')fail(400,'점검 상태를 확인해 주세요.');
     try{return {status:200,data:await maintenance.set(body.active,session.userId)};}
@@ -130,6 +140,26 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[]}){
   }
   if(body.action==='logout'){await blob.del(session.path);return {status:200,data:{loggedOut:true}};}
   fail(400,'지원하지 않는 요청입니다.');
+ }
+ return async function handle(body,headers={}){
+  const started=now();
+  const action=body&&typeof body==='object'&&!Array.isArray(body)&&typeof body.action==='string'&&/^[a-z0-9_]{1,48}$/.test(body.action)?body.action:null;
+  const rawTrace=(headers&&headers['x-diagnostic-trace'])||(body&&typeof body==='object'?body.trace:null)||'';
+  const trace=/^[a-f0-9]{32}$/.test(rawTrace)?rawTrace:null;
+  try{
+   const reply=await coreHandle(body,headers);
+   if(!(action==='pwa_admin_requests'&&reply.status===200)){
+    const loginRejected=action==='login'&&Number(reply.data?.ret)!==1;
+    const errorCode=reply.data?.community_session_error_code||(reply.status>=400?reply.data?.error_code:null)||(loginRejected&&Number.isInteger(Number(reply.data?.ret))?`LOGIN_RET_${Number(reply.data.ret)}`:null);
+    logs.record({method:'POST',route:'/api/community',action,status:reply.status,durationMs:now()-started,errorCode,level:loginRejected?'warning':null,trace});
+   }
+   return reply;
+  }catch(error){
+   const status=error instanceof CommunityError?error.status:503;
+   const errorCode=error instanceof CommunityError&&error.errorCode?error.errorCode:`HTTP_${status}`;
+   logs.record({method:'POST',route:'/api/community',action,status,durationMs:now()-started,errorCode,trace});
+   throw error;
+  }
  };
 }
 module.exports={createCommunity,CommunityError,authorFor};

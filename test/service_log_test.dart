@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,10 +7,14 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:suho_angel/main.dart';
 import 'package:suho_angel/screens/service_log_screen.dart';
+import 'package:suho_angel/services/api_service.dart';
 import 'package:suho_angel/services/app_preferences.dart';
+import 'package:suho_angel/services/bus_service.dart';
 import 'package:suho_angel/services/local_store.dart';
 import 'package:suho_angel/services/service_log_service.dart';
 import 'package:suho_angel/services/token_storage_service.dart';
+import 'package:suho_angel/services/weather_service.dart';
+import 'api_contract_test.dart' show MemorySession;
 import 'storage_submission_test.dart' show MemoryStore;
 
 class _StalledStore implements LocalStore {
@@ -160,5 +165,80 @@ void main() {
     await tester.drag(find.byType(ListView), const Offset(0, -320));
     await tester.pumpAndSettle();
     expect(find.text('표시할 서비스 로그가 없습니다.'), findsOneWidget);
+  });
+
+  test(
+      'outbound HTTP services record sanitized server request logs without credentials or coordinates',
+      () async {
+    final store = MemoryStore();
+    ServiceLog.configureStore(store);
+
+    final session = MemorySession();
+    final api = ApiService(
+      tokens: session,
+      client: MockClient((_) async => http.Response(
+            jsonEncode({
+              'ret': 1,
+              'user_id': 42,
+              'access_token': 'secret-bearer-token-value',
+            }),
+            200,
+          )),
+    );
+    await api.login('worker42', 'plain-password-secret');
+    api.close();
+
+    final weather = WeatherService(
+      client: MockClient((_) async =>
+          http.Response('{"error_code":"WX-AUTH"}', 503)),
+    );
+    weather.setSessionKey('WeatherSecretKey1234567890');
+    await expectLater(
+      weather.fetch(37.5665, 126.9780),
+      throwsA(isA<WeatherUnavailable>()),
+    );
+    WeatherService.clearSessionKey();
+    weather.dispose();
+
+    final bus = BusService(
+      client: MockClient((_) async => http.Response(
+            '{"error_code":"BUS-KEY-UNREGISTERED"}',
+            503,
+          )),
+    );
+    await expectLater(
+      bus.nearby(37.30123, 127.64123),
+      throwsA(isA<BusFailure>()),
+    );
+    bus.dispose();
+
+    await ServiceLog.flush();
+    final requestEntries =
+        ServiceLog.entries.where((e) => e.category == 'request').toList();
+    expect(requestEntries.length, 3);
+    expect(
+      requestEntries.map((e) => e.code),
+      containsAll(const [
+        'REQ-PUT-WORK-LOGIN',
+        'REQ-GET-WEATHER-KMA',
+        'REQ-GET-BUS-STOPS',
+      ]),
+    );
+    expect(requestEntries.every((e) => e.durationMs != null), isTrue);
+
+    final exported = ServiceLog.exportJson(
+      traceId: 'trace-req',
+      appVersion: '1.31.0+62',
+    );
+    final decoded = jsonDecode(exported) as Map<String, dynamic>;
+    final reqSummary = decoded['request_summary'] as Map<String, dynamic>;
+    expect(reqSummary['total'], 3);
+    expect(reqSummary['errors'], 1);
+    expect(reqSummary['avg_duration_ms'], isA<int>());
+    expect(exported.contains('secret-bearer-token-value'), isFalse);
+    expect(exported.contains('plain-password-secret'), isFalse);
+    expect(exported.contains('WeatherSecretKey1234567890'), isFalse);
+    expect(exported.contains('37.56'), isFalse);
+    expect(exported.contains('37.30123'), isFalse);
   });
 }

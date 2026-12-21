@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 String newCommunityId() {
   final random = Random.secure();
@@ -44,4 +46,36 @@ List<Map<String, dynamic>> sortCommunityPosts(
     return '${a['id'] ?? ''}'.compareTo('${b['id'] ?? ''}');
   });
   return result;
+}
+
+class CommunityPhotoBytesCache {
+  String? _source;
+  Uint8List? _bytes;
+  bool _invalid = false;
+
+  (Uint8List?, {bool invalid}) resolve(Object? image) {
+    if (image is! Map || image['data'] is! String) {
+      clear();
+      return (null, invalid: false);
+    }
+    final data = image['data'] as String;
+    if (identical(_source, data) || _source == data) {
+      return (_bytes, invalid: _invalid);
+    }
+    _source = data;
+    try {
+      _bytes = base64Decode(data);
+      _invalid = false;
+    } on FormatException {
+      _bytes = null;
+      _invalid = true;
+    }
+    return (_bytes, invalid: _invalid);
+  }
+
+  void clear() {
+    _source = null;
+    _bytes = null;
+    _invalid = false;
+  }
 }

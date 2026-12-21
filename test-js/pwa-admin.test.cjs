@@ -25,7 +25,7 @@ test('session storage failure preserves work login and reports unavailable admin
 test('server verified cesco31 account alone gains PWA admin, never numeric suffix or submitted identity',async()=>{
  const s=setup(),admin=await s.login('cesco31'),other=await s.login('other31');
  assert.equal(admin.data.user_id,69);assert.equal(admin.data.pwa_admin,true);assert.equal(other.data.pwa_admin,false);
- for(const action of ['pwa_admin_status','pwa_admin_maintenance','pwa_admin_access','pwa_admin_posts','pwa_admin_reports']){
+ for(const action of ['pwa_admin_status','pwa_admin_maintenance','pwa_admin_access','pwa_admin_posts','pwa_admin_reports','pwa_admin_requests']){
   await assert.rejects(s.handle({action,active:false,pwaAdmin:true,user_id:69},other.headers),e=>e.status===403);
   await assert.rejects(s.handle({action},{}),e=>e.status===401);
  }
@@ -58,6 +58,15 @@ test('admin access and moderation are authenticated and do not mutate original w
  assert.equal((await s.handle({action:'pwa_admin_reports'},admin.headers)).data.reports.length,1);
  await s.handle({action:'pwa_admin_resolve',key:reportKey},admin.headers);
  assert.equal((await s.handle({action:'pwa_admin_reports'},admin.headers)).data.reports.length,0);
+ const reqLogs=(await s.handle({action:'pwa_admin_requests'},admin.headers)).data;
+ assert.ok(Array.isArray(reqLogs.records)&&reqLogs.records.length>=4);
+ assert.ok(reqLogs.records.some(x=>x.route==='upstream/login'&&x.status===200));
+ assert.ok(reqLogs.records.some(x=>x.route==='/api/community'&&x.action==='create'&&x.status===201));
+ assert.equal(reqLogs.records.some(x=>x.action==='pwa_admin_requests'&&x.status===200),false);
+ const reqLogsAgain=(await s.handle({action:'pwa_admin_requests'},admin.headers)).data;
+ assert.equal(reqLogsAgain.summary.total,reqLogs.summary.total);
+ assert.equal(JSON.stringify(reqLogs).includes('fixture-token'),false);
+ assert.equal(JSON.stringify(reqLogs).includes('a'.repeat(64)),false);
  assert.ok([...s.objects.keys()].every(p=>!p.includes('work_result')));
 });
 

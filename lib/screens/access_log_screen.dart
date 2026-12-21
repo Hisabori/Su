@@ -27,7 +27,7 @@ class _AccessLogScreenState extends State<AccessLogScreen> {
 
   @override
   void dispose() {
-    service.close();
+    if (widget.service == null) service.close();
     search.dispose();
     super.dispose();
   }

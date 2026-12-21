@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import '../utils/client_platform.dart';
 import 'api_service.dart';
 import 'diagnostic_log.dart';
+import 'service_log_service.dart';
 import 'token_storage_service.dart';
 
 class AccessService {
@@ -41,6 +42,8 @@ class AccessService {
       // Optional device metadata must not prevent verified-token access logging.
     }
     final session = profile['community_session'];
+    final target = 'access/${body['action'] == 'list' ? 'list' : 'open'}';
+    final watch = Stopwatch()..start();
     http.Response response;
     try {
       response = await client
@@ -54,13 +57,28 @@ class AccessService {
               body: jsonEncode(body))
           .timeout(const Duration(seconds: 12));
     } catch (_) {
+      watch.stop();
+      ServiceLog.recordRequest(
+          method: 'POST',
+          target: target,
+          durationMs: watch.elapsedMilliseconds,
+          outcome: 'ACC-203',
+          level: 'warning');
       throw ApiFailure('접속 기록 서버 연결이 지연되고 있습니다. [ACC-203]');
     }
+    watch.stop();
     Map<String, dynamic> data;
     try {
       data = Map<String, dynamic>.from(
           jsonDecode(utf8.decode(response.bodyBytes)) as Map);
     } catch (_) {
+      ServiceLog.recordRequest(
+          method: 'POST',
+          target: target,
+          statusCode: response.statusCode,
+          durationMs: watch.elapsedMilliseconds,
+          outcome: 'ACC-204',
+          level: 'error');
       throw ApiFailure('접속 기록 응답을 확인하지 못했습니다. [ACC-204]');
     }
     final code = data['error_code'];
@@ -68,10 +86,22 @@ class AccessService {
       final safe = code is String && RegExp(r'^ACC-\d{3}$').hasMatch(code)
           ? code
           : 'ACC-202';
+      ServiceLog.recordRequest(
+          method: 'POST',
+          target: target,
+          statusCode: response.statusCode,
+          durationMs: watch.elapsedMilliseconds,
+          outcome: safe,
+          level: response.statusCode >= 500 ? 'error' : 'warning');
       throw ApiFailure(
           '${data['message'] is String ? data['message'] : '접속 기록을 저장하지 못했습니다.'} [$safe]',
           code: response.statusCode);
     }
+    ServiceLog.recordRequest(
+        method: 'POST',
+        target: target,
+        statusCode: response.statusCode,
+        durationMs: watch.elapsedMilliseconds);
     return data;
   }
 

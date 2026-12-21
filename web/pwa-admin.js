@@ -1,5 +1,5 @@
 (() => {
-let token=null,session=null,view=null,cursor=null,busy=false,loadedRows=[],serviceLogs=[];
+let token=null,session=null,view=null,cursor=null,busy=false,loadedRows=[],serviceLogs=[],requestSummary=null;
 const $=id=>document.getElementById(id),message=text=>{$('message').textContent=text;};
 const kindLabels={password_login:'비밀번호 로그인',session_open:'앱 진입'};
 const sourceLabels={operator:'운영자 CLI 고정',admin:'관리자 설정',environment:'환경변수 기본값'};
@@ -7,7 +7,7 @@ function pushLog(action,level,summary,ms){
  serviceLogs.unshift({at:new Date().toISOString(),action,level,summary,ms});
  if(serviceLogs.length>100)serviceLogs.length=100;
 }
-function clear(){token=null;session=null;view=null;cursor=null;loadedRows=[];serviceLogs=[];$('items').replaceChildren();$('list-filter').value='';$('list-controls').hidden=true;$('more').hidden=true;$('storage-status').textContent='';$('password').value='';$('dashboard').hidden=true;$('login').hidden=false;}
+function clear(){token=null;session=null;view=null;cursor=null;loadedRows=[];serviceLogs=[];requestSummary=null;$('items').replaceChildren();$('list-filter').value='';$('list-controls').hidden=true;$('more').hidden=true;$('storage-status').textContent='';$('password').value='';$('dashboard').hidden=true;$('login').hidden=false;}
 async function request(action,data={}){
  const started=Date.now(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
  try{
@@ -56,14 +56,15 @@ function text(parent,tag,value,cls){const node=document.createElement(tag);if(cl
 function action(parent,label,fn){const button=text(parent,'button',label);button.type='button';button.addEventListener('click',()=>run(fn));}
 function matchesFilter(row,q){
  if(!q)return true;
- const hay=[row.name,row.user_name,row.user_id,row.kind,row.client,row.platform,row.os,row.browser,row.at,row.title,row.body,row.author,row.id,row.postId,row.reason,row.reporter,row.action,row.level,row.summary].filter(v=>v!=null).join(' ').toLowerCase();
+ const hay=[row.name,row.user_name,row.user_id,row.kind,row.client,row.platform,row.os,row.browser,row.at,row.title,row.body,row.author,row.id,row.postId,row.reason,row.reporter,row.action,row.level,row.summary,row.method,row.route,row.status,row.error_code,row.trace].filter(v=>v!=null).join(' ').toLowerCase();
  return hay.includes(q);
 }
 function renderItems(){
  $('items').replaceChildren();
  const q=($('list-filter').value||'').trim().toLowerCase();
  const rows=loadedRows.filter(r=>matchesFilter(r,q));
- $('list-count').textContent=q?`${rows.length} / ${loadedRows.length}건`:`${loadedRows.length}건`;
+ const summaryTail=view==='requests'&&requestSummary?` · 누적 ${requestSummary.total}건${requestSummary.avg_duration_ms!=null?` · 평균 ${requestSummary.avg_duration_ms}ms`:''}`:'';
+ $('list-count').textContent=(q?`${rows.length} / ${loadedRows.length}건`:`${loadedRows.length}건`)+summaryTail;
  if(!rows.length){text($('items'),'p',loadedRows.length?'검색 조건과 일치하는 항목이 없습니다.':'표시할 기록이 없습니다.');return;}
  for(const row of rows){
   const card=document.createElement('article');$('items').append(card);
@@ -87,6 +88,15 @@ function renderItems(){
    text(card,'strong','게시글 '+row.postId);text(card,'p',row.reason);text(card,'p',row.reporter,'detail');
    action(card,'처리 완료',async()=>{if(!confirm('이 신고를 처리 완료할까요?'))return;await request('pwa_admin_resolve',{key:row.key});await load();});
   }
+  if(view==='requests'){
+   const badges=document.createElement('div');card.append(badges);
+   text(badges,'span',row.level==='error'?'오류':row.level==='warning'?'주의':'정상','pill');
+   if(row.method)text(badges,'span',row.method,'pill');
+   if(row.status!=null)text(badges,'span',`HTTP ${row.status}`,'pill');
+   if(row.error_code)text(badges,'span',row.error_code,'pill');
+   text(card,'strong',[row.route,row.action].filter(Boolean).join(' · ')||'서버 요청');
+   text(card,'p',[row.at,row.duration_ms!=null?`${row.duration_ms}ms`:null,row.trace?`trace ${row.trace.slice(0,8)}`:null].filter(Boolean).join(' · '),'detail');
+  }
   if(view==='logs'){
    const badges=document.createElement('div');card.append(badges);
    text(badges,'span',row.level==='error'?'오류':row.level==='warning'?'주의':'정상','pill');
@@ -100,12 +110,14 @@ async function load(append=false){
  if(!view)return;
  $('list-controls').hidden=false;
  if(view==='logs'){
+  requestSummary=null;
   loadedRows=[...serviceLogs];
   renderItems();
   $('more').hidden=true;
   return;
  }
  const data=await request('pwa_admin_'+view,append&&cursor?{cursor}:{});
+ requestSummary=view==='requests'?(data.summary??null):null;
  const incoming=data.records??data.posts??data.reports??[];
  loadedRows=append?[...loadedRows,...incoming]:incoming;
  renderItems();

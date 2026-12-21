@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../screens/diagnostic_log_screen.dart';
 import '../screens/passkey_screen.dart';
 import '../screens/result_log_screen.dart';
+import '../screens/secret_angel_haven_screen.dart';
 import '../screens/service_log_screen.dart';
 import '../services/app_preferences.dart';
 import '../services/passkey_service.dart';
@@ -350,7 +351,20 @@ class _WorkSettingsSheetState extends State<WorkSettingsSheet> {
                       builder: (_) => const DiagnosticLogScreen()));
                 },
               ),
-              const Text('수호천사 v1.31.0', style: TextStyle(color: Colors.grey)),
+              EasterEggTrigger(
+                key: const ValueKey('settings-version-easter-egg'),
+                onTriggered: () {
+                  final navigator = Navigator.of(context);
+                  navigator.pop();
+                  navigator.push(MaterialPageRoute<void>(
+                      builder: (_) => const SecretAngelHavenScreen()));
+                },
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 6, horizontal: 12),
+                  child: Text('수호천사 v1.31.0',
+                      style: TextStyle(color: Colors.grey)),
+                ),
+              ),
             ],
           ),
         ),

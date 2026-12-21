@@ -10,6 +10,7 @@ import '../utils/password_utils.dart';
 import 'token_storage_service.dart';
 import 'diagnostic_log.dart';
 import 'kiosk_sync_scope.dart';
+import 'service_log_service.dart';
 
 class ApiFailure implements Exception {
   final String message;
@@ -81,9 +82,16 @@ class ApiService {
     return data;
   }
 
+  String _requestTarget(String path) {
+    final segments =
+        Uri.parse(path).pathSegments.where((s) => s.isNotEmpty).toList();
+    return 'work/${segments.isEmpty ? 'api' : segments.last}';
+  }
+
   Future<Map<String, dynamic>> _put(String path, Map<String, dynamic> body,
       {bool auth = true}) async {
     final uri = _uri(path);
+    final target = _requestTarget(path);
     final headers = {
       'Content-Type': 'application/json; charset=utf-8',
       'Accept': 'application/json'
@@ -93,17 +101,73 @@ class ApiService {
       if (token == null || token.isEmpty) throw ApiFailure('다시 로그인해 주세요.');
       headers['Authorization'] = 'Bearer $token';
     }
-    final response = await client
-        .put(uri,
-            headers: headers,
-            body: jsonEncode({
-              if (!uri.path.endsWith('/kiosk_info'))
-                'packetid':
-                    '${uri.path.split('/').last}_${DateTime.now().millisecondsSinceEpoch}',
-              ...body
-            }))
-        .timeout(const Duration(seconds: 20));
-    return _decode(response, path);
+    final watch = Stopwatch()..start();
+    final http.Response response;
+    try {
+      response = await client
+          .put(uri,
+              headers: headers,
+              body: jsonEncode({
+                if (!uri.path.endsWith('/kiosk_info'))
+                  'packetid':
+                      '${uri.path.split('/').last}_${DateTime.now().millisecondsSinceEpoch}',
+                ...body
+              }))
+          .timeout(const Duration(seconds: 20));
+    } on TimeoutException {
+      watch.stop();
+      ServiceLog.recordRequest(
+          method: 'PUT',
+          target: target,
+          durationMs: watch.elapsedMilliseconds,
+          outcome: '응답 시간 초과',
+          level: 'warning');
+      rethrow;
+    } catch (_) {
+      watch.stop();
+      ServiceLog.recordRequest(
+          method: 'PUT',
+          target: target,
+          durationMs: watch.elapsedMilliseconds,
+          outcome: '연결 실패',
+          level: 'error');
+      rethrow;
+    }
+    watch.stop();
+    try {
+      final data = _decode(response, path);
+      final ret = integer(data['ret']);
+      final rejectedLogin = path.endsWith('/login') && ret != null && ret != 1;
+      ServiceLog.recordRequest(
+          method: 'PUT',
+          target: target,
+          statusCode: response.statusCode,
+          durationMs: watch.elapsedMilliseconds,
+          outcome: ret != null ? 'ret=$ret' : null,
+          level: rejectedLogin ? 'warning' : 'info');
+      return data;
+    } on WorkStatusResponse {
+      ServiceLog.recordRequest(
+          method: 'PUT',
+          target: target,
+          statusCode: response.statusCode,
+          durationMs: watch.elapsedMilliseconds,
+          outcome: 'ret=7 상태 응답',
+          level: 'info');
+      rethrow;
+    } on ApiFailure catch (e) {
+      final isRetCode = e.code != null &&
+          response.statusCode >= 200 &&
+          response.statusCode < 300;
+      ServiceLog.recordRequest(
+          method: 'PUT',
+          target: target,
+          statusCode: response.statusCode,
+          durationMs: watch.elapsedMilliseconds,
+          outcome: isRetCode ? 'ret=${e.code}' : '응답 거절',
+          level: response.statusCode >= 500 ? 'error' : 'warning');
+      rethrow;
+    }
   }
 
   Future<Map<String, dynamic>> loginData(
@@ -114,6 +178,7 @@ class ApiService {
     };
     if (communityLogin && enabled) {
       http.Response? response;
+      final watch = Stopwatch()..start();
       try {
         response = await client
             .post(Uri.parse(CommunityConfig.endpoint),
@@ -126,13 +191,55 @@ class ApiService {
                 }))
             .timeout(const Duration(seconds: 25));
       } on http.ClientException {
-        /* Work login remains available if the community service is unreachable. */
+        watch.stop();
+        ServiceLog.recordRequest(
+            method: 'POST',
+            target: 'community/login',
+            durationMs: watch.elapsedMilliseconds,
+            outcome: '연결 실패·직접 로그인 전환',
+            level: 'warning');
       } on TimeoutException {
-        /* A stalled community proxy must not prevent normal work login. */
+        watch.stop();
+        ServiceLog.recordRequest(
+            method: 'POST',
+            target: 'community/login',
+            durationMs: watch.elapsedMilliseconds,
+            outcome: '시간 초과·직접 로그인 전환',
+            level: 'warning');
       }
-      if (response != null &&
-          ![404, 405, 501, 502, 503, 504].contains(response.statusCode)) {
-        return _decode(response, ApiConfig.loginPath);
+      watch.stop();
+      if (response != null) {
+        if ([404, 405, 501, 502, 503, 504].contains(response.statusCode)) {
+          ServiceLog.recordRequest(
+              method: 'POST',
+              target: 'community/login',
+              statusCode: response.statusCode,
+              durationMs: watch.elapsedMilliseconds,
+              outcome: '직접 로그인 전환',
+              level: 'warning');
+        } else {
+          try {
+            final data = _decode(response, ApiConfig.loginPath);
+            final ret = integer(data['ret']);
+            ServiceLog.recordRequest(
+                method: 'POST',
+                target: 'community/login',
+                statusCode: response.statusCode,
+                durationMs: watch.elapsedMilliseconds,
+                outcome: ret != null ? 'ret=$ret' : null,
+                level: ret != null && ret != 1 ? 'warning' : 'info');
+            return data;
+          } on ApiFailure {
+            ServiceLog.recordRequest(
+                method: 'POST',
+                target: 'community/login',
+                statusCode: response.statusCode,
+                durationMs: watch.elapsedMilliseconds,
+                outcome: '응답 거절',
+                level: response.statusCode >= 500 ? 'error' : 'warning');
+            rethrow;
+          }
+        }
       }
     }
     return _put(ApiConfig.loginPath, body, auth: false);
