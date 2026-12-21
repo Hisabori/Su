@@ -74,6 +74,15 @@ class WorkInfo {
     if (steps != null && steps is! List) {
       throw const FormatException('Unsupported steps schema');
     }
+    final parsedSteps = steps is List
+        ? (steps.map((s) {
+            if (s is! Map<String, dynamic>) {
+              throw const FormatException('Unsupported step schema');
+            }
+            return WorkStep.fromJson(s);
+          }).toList()
+          ..sort((a, b) => a.order.compareTo(b.order)))
+        : const <WorkStep>[];
     return WorkInfo(
         id: '$id',
         name: name,
@@ -85,13 +94,6 @@ class WorkInfo {
             : null,
         endTime: raw['end_time']?.toString(),
         workDays: raw['work_days']?.toString(),
-        steps: steps is List
-            ? steps.map((s) {
-                if (s is! Map<String, dynamic>) {
-                  throw const FormatException('Unsupported step schema');
-                }
-                return WorkStep.fromJson(s);
-              }).toList()
-            : const []);
+        steps: parsedSteps);
   }
 }

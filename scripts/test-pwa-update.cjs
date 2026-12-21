@@ -17,7 +17,7 @@ const assert = require('node:assert/strict');
       res.setHeader('Content-Type', 'text/javascript; charset=utf-8'); res.end(updater);
     } else {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.end('<!doctype html><html><body><p>앱</p><script src="pwa.js?update=2"></script></body></html>');
+      res.end('<!doctype html><html><body><flutter-view><p>앱</p></flutter-view><script src="pwa.js?update=2"></script></body></html>');
     }
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -51,6 +51,7 @@ const assert = require('node:assert/strict');
     await page.evaluate(async () => (await navigator.serviceWorker.ready).update());
     await page.getByRole('button', {name:'저장 후 새로고침'}).waitFor();
     assert.equal(navigations, 1);
+    assert.equal(await page.evaluate(() => document.querySelector('flutter-view')?.hasAttribute('inert')), false);
     await page.evaluate(() => { window.suhoBeforeUpdate = async () => {}; });
     await Promise.all([page.waitForEvent('load'), page.getByRole('button', {name:'저장 후 새로고침'}).click()]);
     assert.equal(navigations, 2);

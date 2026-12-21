@@ -8,7 +8,6 @@ import '../theme/glass_surface.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_style.dart';
 import '../services/api_service.dart';
-import '../services/token_storage_service.dart';
 import '../services/work_log_service.dart';
 import '../services/result_submission_service.dart';
 import '../widgets/completion_panel.dart' show completionTime;
@@ -87,7 +86,7 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
 
   Future<List<Map<String, dynamic>>> load() async {
     if (widget.readOnlyRecords != null) return widget.readOnlyRecords!;
-    final id = await TokenStorageService().userId();
+    final id = await api.tokens.userId();
     if (id == null) throw StateError('No session');
     return logs.load(id);
   }
@@ -116,10 +115,10 @@ class _ResultLogScreenState extends State<ResultLogScreen> {
     if (confirm != true || !mounted) return;
     setState(() => sending = true);
     try {
-      final id = await TokenStorageService().userId();
+      final id = await api.tokens.userId();
       if (id == null) throw ApiFailure('다시 로그인해 주세요.');
       final outcome =
-          await ResultSubmissionService(api, WorkLogService()).send(id, record);
+          await ResultSubmissionService(api, logs).send(id, record);
       record['server_submitted'] = true;
       record['result_id'] = outcome.resultId;
       if (!outcome.persistedLocally && mounted) {

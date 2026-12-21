@@ -157,7 +157,9 @@ extension _WorkScreenSession on _WorkScreenState {
       }
       updateState(() {
         pendingRecord = record;
-        startedAt = DateTime.parse(record['started_at'] as String).toLocal();
+        startedAt =
+            DateTime.tryParse('${record['started_at'] ?? ''}')?.toLocal() ??
+                DateTime.now();
         complete = true;
         started = false;
         awaitingSave = false;
@@ -195,11 +197,16 @@ extension _WorkScreenSession on _WorkScreenState {
       restSeconds = restored['rest_seconds'] as int;
       stepRestSeconds = restored['step_rest_seconds'] as int;
       answers
-          .addAll((restored['answers'] as List).cast<Map<String, dynamic>>());
-      deviceChecks.addAll(
-          (restored['device_checks'] as List).cast<Map<String, dynamic>>());
-      deviceCheckKeys.addAll(
-          (restored['device_check_keys'] as List? ?? []).whereType<String>());
+        ..clear()
+        ..addAll((restored['answers'] as List).cast<Map<String, dynamic>>());
+      deviceChecks
+        ..clear()
+        ..addAll(
+            (restored['device_checks'] as List).cast<Map<String, dynamic>>());
+      deviceCheckKeys
+        ..clear()
+        ..addAll(
+            (restored['device_check_keys'] as List? ?? []).whereType<String>());
       pendingRecord = restored['pending_record'] as Map<String, dynamic>?;
       awaitingSave = restored['awaiting_save'] == true || pendingRecord != null;
       promptPending = restored['prompt_pending'] == true;

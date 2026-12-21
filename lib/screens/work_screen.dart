@@ -22,7 +22,6 @@ import '../services/result_submission_service.dart';
 import '../services/server_work_hours_service.dart';
 import '../services/service_log_service.dart';
 import '../services/speech_service.dart';
-import '../services/token_storage_service.dart';
 import '../services/tts_service.dart';
 import '../services/update_checkpoint.dart';
 import '../services/weather_service.dart';
@@ -52,6 +51,12 @@ import 'result_log_screen.dart';
 part 'work_screen_audio.dart';
 part 'work_screen_device.dart';
 part 'work_screen_session.dart';
+
+int clampRestSeconds(DateTime began, DateTime until, DateTime now) {
+  final end = now.isAfter(until) ? until : now;
+  if (end.isBefore(began)) return 0;
+  return end.difference(began).inSeconds;
+}
 
 class WorkScreen extends StatefulWidget {
   const WorkScreen({super.key});
@@ -167,7 +172,11 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     registerUpdateCheckpoint(() async {
+      final deadline = DateTime.now().add(const Duration(seconds: 25));
       while (mounted && (saving || checkingOut)) {
+        if (DateTime.now().isAfter(deadline)) {
+          throw StateError('Checkpoint busy timeout');
+        }
         await Future<void>.delayed(const Duration(milliseconds: 200));
       }
       if (!mounted) return;
@@ -266,7 +275,6 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
       if (mounted) {
         setState(() {
           work = data;
-          work!.steps.sort((a, b) => a.order.compareTo(b.order));
           plannedStart = WorkSchedule.timeOnDay(
               work!.steps.isNotEmpty
                   ? work!.steps.first.startTime ?? work!.startTime
@@ -556,7 +564,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
       await Future.wait(_manualDeviceReads.toList());
       await deviceCheckJournal.flush();
       if (!mounted) return;
-      final id = await TokenStorageService().userId();
+      final id = await api.tokens.userId();
       if (id == null) throw ApiFailure('다시 로그인해 주세요.');
       final now = automaticEnd
           ? scheduleAnchor!.add(WorkSchedule.workDuration)
@@ -628,8 +636,9 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
     final until = restUntil;
     if (began == null || until == null) return;
     final now = DateTime.now();
-    final end = now.isAfter(until) ? until : now;
-    final seconds = end.difference(began).inSeconds;
+    final cappedEnd = now.isAfter(until) ? until : now;
+    final end = cappedEnd.isBefore(began) ? began : cappedEnd;
+    final seconds = clampRestSeconds(began, until, now);
     restSeconds += seconds;
     answers.add({
       'step_id': 0,

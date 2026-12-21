@@ -91,10 +91,11 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
 
   Future<void> loadOlder() async {
     if (loading || loadingMore) return;
+    final request = ++generation;
     setState(() => loadingMore = true);
     try {
       final rows = await widget.monitor.history.loadMore();
-      if (mounted) {
+      if (mounted && request == generation) {
         setState(() => records = rows
             .where((r) =>
                 r.userId == widget.userId &&
@@ -103,7 +104,7 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
             .toList());
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && request == generation) {
         AppNotice.of(context).showSnackBar(SnackBar(
             content: Text(
                 e is ApiFailure ? e.message : '이전 기록을 불러오지 못했습니다. [DVC-201]')));

@@ -6,7 +6,10 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:suho_angel/models/work_info.dart';
 import 'package:suho_angel/screens/access_log_screen.dart';
+import 'package:suho_angel/screens/device_history_screen.dart';
+import 'package:suho_angel/screens/work_screen.dart' show clampRestSeconds;
 import 'package:suho_angel/services/access_service.dart';
+import 'package:suho_angel/services/device_history_service.dart';
 import 'package:suho_angel/services/local_store.dart';
 import 'package:suho_angel/services/speech_service.dart';
 import 'package:suho_angel/services/tts_service.dart';
@@ -25,6 +28,16 @@ class _ThrowingReadStore implements LocalStore {
 
   @override
   Future<void> delete(String key) async {}
+}
+
+class _FastMemoryStore implements LocalStore {
+  final _map = <String, String>{};
+  @override
+  Future<String?> read(String key) async => _map[key];
+  @override
+  Future<void> write(String key, String value) async => _map[key] = value;
+  @override
+  Future<void> delete(String key) async => _map.remove(key);
 }
 
 class _FakeTts implements FlutterTts {
@@ -285,5 +298,125 @@ void main() {
 
     injected.close();
     expect(injected.closed, isTrue);
+  });
+
+  test(
+      'WorkInfo.fromJson canonically sorts steps by display_order so ret=7 signatures match',
+      () {
+    final sorted = WorkInfo.fromJson({
+      'work': {'work_id': 9, 'work_name': '오전'},
+      'steps': [
+        {'step_id': 'a', 'step_name': '1단계', 'display_order': 1},
+        {'step_id': 'b', 'step_name': '2단계', 'display_order': 2},
+      ],
+    });
+    final unsorted = WorkInfo.fromJson({
+      'work': {'work_id': 9, 'work_name': '오전'},
+      'steps': [
+        {'step_id': 'b', 'step_name': '2단계', 'display_order': 2},
+        {'step_id': 'a', 'step_name': '1단계', 'display_order': 1},
+      ],
+    });
+    final drafts = WorkDraftService();
+    expect(unsorted.steps.map((s) => s.id).toList(), ['a', 'b']);
+    expect(drafts.signature(sorted), equals(drafts.signature(unsorted)));
+  });
+
+  test(
+      'clampRestSeconds prevents negative rest durations on device clock rollback',
+      () {
+    final began = DateTime.utc(2026, 12, 21, 9, 0, 0);
+    final until = DateTime.utc(2026, 12, 21, 9, 10, 0);
+    expect(
+      clampRestSeconds(began, until, DateTime.utc(2026, 12, 21, 8, 59, 55)),
+      0,
+    );
+    expect(
+      clampRestSeconds(began, until, DateTime.utc(2026, 12, 21, 9, 4, 30)),
+      270,
+    );
+    expect(
+      clampRestSeconds(began, until, DateTime.utc(2026, 12, 21, 9, 25, 0)),
+      600,
+    );
+  });
+
+  testWidgets(
+      'DeviceHistoryScreen ignores stale loadOlder completion after a newer refresh',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final olderCompleter = Completer<List<DeviceReading>?>();
+    final baseTime = DateTime.now().subtract(const Duration(minutes: 20));
+    var currentRows = <DeviceReading>[
+      DeviceReading(
+        userId: 31,
+        partner: 'P1',
+        kiosk: 'K1',
+        name: '테스트 수거기',
+        at: baseTime,
+        current: 20,
+        capacity: 100,
+        available: true,
+      ),
+    ];
+
+    final history = DeviceHistoryService(
+      store: _FastMemoryStore(),
+      remoteLoad: () async => currentRows,
+      remoteLoadMore: () => olderCompleter.future,
+      remoteHasMore: () => true,
+    );
+    final monitor = DeviceMonitor(
+      fetch: () async => currentRows.last,
+      history: history,
+    );
+    addTearDown(monitor.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppStyle.theme(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: DeviceHistoryScreen(
+          monitor: monitor,
+          userId: 31,
+          partner: 'P1',
+          kiosk: 'K1',
+          onRefresh: () async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('이전 서버 기록 불러오기'));
+    await tester.pump();
+
+    // Newer monitor reading arrives before the older page resolves.
+    currentRows = [
+      ...currentRows,
+      DeviceReading(
+        userId: 31,
+        partner: 'P1',
+        kiosk: 'K1',
+        name: '최신 수거기 상태',
+        at: baseTime.add(const Duration(minutes: 10)),
+        current: 85,
+        capacity: 100,
+        available: true,
+      ),
+    ];
+    await monitor.poll(force: true);
+    await tester.pumpAndSettle();
+    expect(find.text('최신 수거기 상태'), findsWidgets);
+
+    // Stale loadOlder resolves with old data only — must be ignored.
+    olderCompleter.complete([currentRows.first]);
+    await tester.pumpAndSettle();
+    expect(find.text('최신 수거기 상태'), findsWidgets);
   });
 }

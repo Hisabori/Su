@@ -1,15 +1,18 @@
 // Required shell updates; server results and user storage are never cleared.
 if ('serviceWorker' in navigator && window.isSecureContext) {
   let refreshing = false;
+  function unlockView() {
+    document.querySelector('flutter-view')?.removeAttribute('inert');
+  }
   async function prepareRefresh() {
     let banner = document.getElementById('pwa-update');
     if (!banner) {
       banner = document.createElement('aside');
       banner.id = 'pwa-update';
       banner.setAttribute('role', 'alert');
-      banner.textContent = '필수 업데이트를 준비하고 있어요. 진행 중인 작업을 저장합니다.';
       document.body.append(banner);
     }
+    banner.textContent = '필수 업데이트를 준비하고 있어요. 진행 중인 작업을 저장합니다.';
     document.querySelector('flutter-view')?.setAttribute('inert', '');
     if (typeof window.suhoBeforeUpdate === 'function') await window.suhoBeforeUpdate();
     banner.textContent = '최신 버전으로 새로고침합니다.';
@@ -21,12 +24,25 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
       await prepareRefresh();
       event.ports[0]?.postMessage({ready:true});
     } catch (_) {
+      unlockView();
       event.ports[0]?.postMessage({ready:false});
       const banner = document.getElementById('pwa-update');
       banner.textContent = '작업 임시저장을 확인하지 못했습니다. 저장 공간을 확인하고 다시 시도해 주세요.';
       const retry = document.createElement('button');
+      retry.type = 'button';
       retry.textContent = '저장 후 새로고침';
-      retry.onclick = async () => { try { await prepareRefresh(); window.location.reload(); } catch (_) { banner.textContent = '임시저장을 확인하지 못했습니다. 저장 공간을 확인해 주세요.'; banner.append(retry); retry.disabled = false; } };
+      retry.onclick = async () => {
+        retry.disabled = true;
+        try {
+          await prepareRefresh();
+          window.location.reload();
+        } catch (_) {
+          unlockView();
+          banner.textContent = '임시저장을 확인하지 못했습니다. 저장 공간을 확인해 주세요.';
+          retry.disabled = false;
+          banner.append(retry);
+        }
+      };
       banner.append(retry);
       refreshing = false;
     }
