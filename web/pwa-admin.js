@@ -1,5 +1,5 @@
 (() => {
-let token=null,session=null,view=null,cursor=null,busy=false,loadedRows=[],serviceLogs=[],requestSummary=null;
+let token=null,session=null,view=null,cursor=null,busy=false,loadedRows=[],serviceLogs=[],requestSummary=null,requestLevel='';
 const $=id=>document.getElementById(id),message=text=>{$('message').textContent=text;};
 const kindLabels={password_login:'비밀번호 로그인',session_open:'앱 진입'};
 const sourceLabels={operator:'운영자 CLI 고정',admin:'관리자 설정',environment:'환경변수 기본값'};
@@ -7,7 +7,7 @@ function pushLog(action,level,summary,ms){
  serviceLogs.unshift({at:new Date().toISOString(),action,level,summary,ms});
  if(serviceLogs.length>100)serviceLogs.length=100;
 }
-function clear(){token=null;session=null;view=null;cursor=null;loadedRows=[];serviceLogs=[];requestSummary=null;$('items').replaceChildren();$('list-filter').value='';$('list-controls').hidden=true;$('more').hidden=true;$('storage-status').textContent='';$('password').value='';$('dashboard').hidden=true;$('login').hidden=false;}
+function clear(){token=null;session=null;view=null;cursor=null;loadedRows=[];serviceLogs=[];requestSummary=null;requestLevel='';$('items').replaceChildren();$('route-summary').replaceChildren();$('route-summary').hidden=true;$('request-level-filter').hidden=true;$('list-filter').value='';$('list-controls').hidden=true;$('more').hidden=true;$('storage-status').textContent='';$('password').value='';$('dashboard').hidden=true;$('login').hidden=false;}
 async function request(action,data={}){
  const started=Date.now(),controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
  try{
@@ -59,15 +59,34 @@ function matchesFilter(row,q){
  const hay=[row.name,row.user_name,row.user_id,row.kind,row.client,row.platform,row.os,row.browser,row.at,row.title,row.body,row.author,row.id,row.postId,row.reason,row.reporter,row.action,row.level,row.summary,row.method,row.route,row.status,row.error_code,row.trace].filter(v=>v!=null).join(' ').toLowerCase();
  return hay.includes(q);
 }
+function renderRouteSummary(){
+ const box=$('route-summary');
+ box.replaceChildren();
+ const routes=view==='requests'&&requestSummary&&requestSummary.by_route?Object.entries(requestSummary.by_route):[];
+ box.hidden=!routes.length;
+ for(const [rt,st] of routes){
+  const label=`${rt} ${st.count}건${st.errors>0?` (오류 ${st.errors})`:''}${st.avg_duration_ms!=null?` · ${st.avg_duration_ms}ms`:''}`;
+  text(box,'span',label,'pill');
+ }
+}
+function syncLevelButtons(){
+ document.querySelectorAll('[data-req-level]').forEach(btn=>{
+  btn.classList.toggle('secondary',(btn.dataset.reqLevel||'')!==requestLevel);
+ });
+}
 function renderItems(){
  $('items').replaceChildren();
+ $('request-level-filter').hidden=view!=='requests';
+ syncLevelButtons();
+ renderRouteSummary();
  const q=($('list-filter').value||'').trim().toLowerCase();
  const rows=loadedRows.filter(r=>matchesFilter(r,q));
  const summaryTail=view==='requests'&&requestSummary?` · 누적 ${requestSummary.total}건${requestSummary.avg_duration_ms!=null?` · 평균 ${requestSummary.avg_duration_ms}ms`:''}${requestSummary.max_duration_ms!=null?` · 최대 ${requestSummary.max_duration_ms}ms`:''}${requestSummary.slow_requests>0?` · 지연 ${requestSummary.slow_requests}건`:''}`:'';
  $('list-count').textContent=(q?`${rows.length} / ${loadedRows.length}건`:`${loadedRows.length}건`)+summaryTail;
  if(!rows.length){text($('items'),'p',loadedRows.length?'검색 조건과 일치하는 항목이 없습니다.':'표시할 기록이 없습니다.');return;}
+ const fragment=document.createDocumentFragment();
  for(const row of rows){
-  const card=document.createElement('article');$('items').append(card);
+  const card=document.createElement('article');fragment.append(card);
   if(view==='access'){
    const badges=document.createElement('div');card.append(badges);
    if(row.kind)text(badges,'span',kindLabels[row.kind]||row.kind,'pill');
@@ -78,10 +97,16 @@ function renderItems(){
    text(card,'p',meta.join(' · '));
   }
   if(view==='posts'){
-   if(row.hasImage){const badges=document.createElement('div');card.append(badges);text(badges,'span','사진 첨부','pill');}
+   if(row.pinned||row.hidden||row.hasImage||row.updatedAt){
+    const badges=document.createElement('div');card.append(badges);
+    if(row.pinned)text(badges,'span','공지','pill');
+    if(row.hidden)text(badges,'span','숨김','pill');
+    if(row.hasImage)text(badges,'span','사진 첨부','pill');
+    if(row.updatedAt)text(badges,'span','수정됨','pill');
+   }
    text(card,'h3',row.title);text(card,'p',row.body);text(card,'p',row.author,'detail');
    for(const [label,kind,enabled] of [['숨기기','hide',true],['숨김 해제','hide',false],['공지 고정','pin',true],['고정 해제','pin',false]]){
-    action(card,label,async()=>{if(!confirm(label+'를 적용할까요?'))return;await request('pwa_admin_'+kind,{id:row.id,enabled});message(label+' 완료');});
+    action(card,label,async()=>{if(!confirm(label+'를 적용할까요?'))return;await request('pwa_admin_'+kind,{id:row.id,enabled});await load();message(label+' 완료');});
    }
   }
   if(view==='reports'){
@@ -108,6 +133,21 @@ function renderItems(){
    text(card,'p',row.at,'detail');
   }
  }
+ $('items').append(fragment);
+}
+function formatListSummary(){
+ const q=($('list-filter').value||'').trim().toLowerCase();
+ const rows=loadedRows.filter(r=>matchesFilter(r,q));
+ const title=$('list-title').textContent||view||'목록';
+ const lines=[`[수호천사 PWA 관리 · ${title}]`,$('list-count').textContent];
+ for(const r of rows.slice(0,50)){
+  if(view==='access')lines.push(`- [${r.at||''}] UID ${r.user_id??'-'} ${r.name??r.user_name??''} (${kindLabels[r.kind]||r.kind||''})`);
+  else if(view==='posts')lines.push(`- ${r.id} | ${r.author}: ${r.title}${r.pinned?' [공지]':''}${r.hidden?' [숨김]':''}`);
+  else if(view==='reports')lines.push(`- post=${r.postId} | 신고자=${r.reporter} | 사유=${r.reason}`);
+  else if(view==='requests')lines.push(`- [${r.at}] ${r.method||''} ${[r.route,r.action].filter(Boolean).join('·')} HTTP ${r.status??'-'} ${r.duration_ms!=null?r.duration_ms+'ms':''}${r.error_code?' ['+r.error_code+']':''}`);
+  else if(view==='logs')lines.push(`- [${r.at}] ${r.action}: ${r.summary}`);
+ }
+ return lines.join('\n');
 }
 async function load(append=false){
  if(!view)return;
@@ -119,7 +159,8 @@ async function load(append=false){
   $('more').hidden=true;
   return;
  }
- const data=await request('pwa_admin_'+view,append&&cursor?{cursor}:{});
+ const payload={...(append&&cursor?{cursor}:{}),...(view==='requests'&&requestLevel?{level:requestLevel}:{})};
+ const data=await request('pwa_admin_'+view,payload);
  requestSummary=view==='requests'?(data.summary??null):null;
  const incoming=data.records??data.posts??data.reports??[];
  loadedRows=append?[...loadedRows,...incoming]:incoming;
@@ -128,7 +169,13 @@ async function load(append=false){
 }
 $('list-filter').addEventListener('input',renderItems);
 $('refresh-list').addEventListener('click',()=>run(()=>{cursor=null;return load(false);}));
-document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>run(async()=>{view=button.dataset.view;cursor=null;$('list-filter').value='';$('list-title').textContent=button.textContent;await load();})));
+$('copy-list').addEventListener('click',()=>run(async()=>{
+ if(!navigator.clipboard?.writeText)throw Error('클립보드 복사를 지원하지 않는 브라우저입니다.');
+ await navigator.clipboard.writeText(formatListSummary());
+ message('현재 목록 요약을 클립보드에 복사했습니다.');
+}));
+document.querySelectorAll('[data-req-level]').forEach(btn=>btn.addEventListener('click',()=>run(async()=>{requestLevel=btn.dataset.reqLevel||'';cursor=null;await load(false);})));
+document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>run(async()=>{view=button.dataset.view;cursor=null;requestLevel='';$('list-filter').value='';$('list-title').textContent=button.textContent;await load();})));
 $('more').addEventListener('click',()=>run(()=>load(true)));
 window.addEventListener('pagehide',clear);
 })();

@@ -49,9 +49,15 @@ test('admin access and moderation are authenticated and do not mutate original w
  assert.deepEqual((await s.handle({action:'pwa_admin_reports'},admin.headers)).data.reports,[]);
  const id=Date.now()+'-'+require('node:crypto').randomUUID();
  await s.handle({action:'create',id,title:'검증 글',body:'검증 본문'},admin.headers);
+ await s.handle({action:'edit',id,mutationId:Date.now()+'-'+require('node:crypto').randomUUID(),title:'수정된 검증 글',body:'수정 본문'},admin.headers);
  await s.handle({action:'pwa_admin_hide',id,enabled:true},admin.headers);
- await s.handle({action:'pwa_admin_hide',id,enabled:false},admin.headers);
  await s.handle({action:'pwa_admin_pin',id,enabled:true},admin.headers);
+ const decoratedPosts=(await s.handle({action:'pwa_admin_posts'},admin.headers)).data.posts;
+ assert.equal(decoratedPosts.length,1);
+ assert.equal(decoratedPosts[0].title,'수정된 검증 글');
+ assert.equal(decoratedPosts[0].pinned,true);
+ assert.equal(decoratedPosts[0].hidden,true);
+ await s.handle({action:'pwa_admin_hide',id,enabled:false},admin.headers);
  await s.handle({action:'pwa_admin_pin',id,enabled:false},admin.headers);
  const reportKey='a'.repeat(64)+'-31.json';
  s.objects.set('community/reports/'+reportKey,JSON.stringify({postId:id,reason:'검증 신고'}));

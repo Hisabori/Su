@@ -8,6 +8,7 @@
   "scripts": {
     "test": "node --test test-js/*.test.cjs",
     "suho": "node scripts/suho-cli.cjs",
+    "doctor": "node scripts/suho-cli.cjs doctor",
     "health": "node scripts/suho-cli.cjs health",
     "maintenance": "node scripts/suho-cli.cjs maintenance",
     "migrate:storage": "node scripts/suho-cli.cjs storage migrate"

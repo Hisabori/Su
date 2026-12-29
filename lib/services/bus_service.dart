@@ -48,6 +48,7 @@ class BusService {
   };
   BusService({http.Client? client}) : _client = client ?? http.Client();
   final http.Client _client;
+  final Map<String, Future<BusInfo>> _inflight = {};
   Future<BusInfo> nearby(double lat, double lon) => _get({
         'mode': 'stops',
         'lat': lat.toStringAsFixed(5),
@@ -55,7 +56,19 @@ class BusService {
       });
   Future<BusInfo> arrivals(String city, String node) =>
       _get({'mode': 'arrivals', 'cityCode': city, 'nodeId': node});
-  Future<BusInfo> _get(Map<String, String> query) async {
+  Future<BusInfo> _get(Map<String, String> query) {
+    final flightKey =
+        '${query['mode']}|${query['lat'] ?? query['cityCode'] ?? ''}|${query['lon'] ?? query['nodeId'] ?? ''}';
+    final existing = _inflight[flightKey];
+    if (existing != null) return existing;
+    final task = _getOnce(query).whenComplete(() {
+      _inflight.remove(flightKey);
+    });
+    _inflight[flightKey] = task;
+    return task;
+  }
+
+  Future<BusInfo> _getOnce(Map<String, String> query) async {
     final target = query['mode'] == 'stops' ? 'bus/stops' : 'bus/arrivals';
     final watch = Stopwatch()..start();
     http.Response? response;
@@ -149,5 +162,8 @@ class BusService {
     return '약 ${(value / 60).ceil()}분';
   }
 
-  void dispose() => _client.close();
+  void dispose() {
+    _inflight.clear();
+    _client.close();
+  }
 }

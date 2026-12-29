@@ -27,6 +27,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
   late final service = widget.service ?? CommunityService();
   late final bookmarks = widget.bookmarks ?? CommunityBookmarkService();
   List<Map<String, dynamic>> posts = [];
+  Map<String, String> _searchIndex = {};
   Set<String> bookmarkedIds = {};
   int? bookmarkUser;
   String? error, cursor, me;
@@ -39,17 +40,38 @@ class _CommunityScreenState extends State<CommunityScreen> {
       compactPosts = false;
   final search = TextEditingController();
   int loadGeneration = 0;
-  List<Map<String, dynamic>> get visiblePosts => sortCommunityPosts(
-      posts.where((p) =>
-          (!onlyMine || p['mine'] == true) &&
-          (!onlyNotices || p['pinned'] == true) &&
-          (!onlyPhotos || p['hasImage'] == true) &&
-          (!onlyBookmarked || bookmarkedIds.contains('${p['id']}')) &&
-          [p['title'], p['body'], p['author']]
-              .join(' ')
-              .toLowerCase()
-              .contains(query.trim().toLowerCase())),
-      sort);
+
+  static Map<String, String> _buildSearchIndex(
+      List<Map<String, dynamic>> rows) {
+    final map = <String, String>{};
+    for (final p in rows) {
+      final id = '${p['id'] ?? ''}';
+      if (id.isNotEmpty) {
+        map[id] =
+            '${p['title'] ?? ''} ${p['body'] ?? ''} ${p['author'] ?? ''}'
+                .toLowerCase();
+      }
+    }
+    return map;
+  }
+
+  List<Map<String, dynamic>> get visiblePosts {
+    final needle = query.trim().toLowerCase();
+    return sortCommunityPosts(
+        posts.where((p) {
+          if (onlyMine && p['mine'] != true) return false;
+          if (onlyNotices && p['pinned'] != true) return false;
+          if (onlyPhotos && p['hasImage'] != true) return false;
+          final id = '${p['id'] ?? ''}';
+          if (onlyBookmarked && !bookmarkedIds.contains(id)) return false;
+          if (needle.isEmpty) return true;
+          final haystack = _searchIndex[id] ??
+              '${p['title'] ?? ''} ${p['body'] ?? ''} ${p['author'] ?? ''}'
+                  .toLowerCase();
+          return haystack.contains(needle);
+        }),
+        sort);
+  }
   @override
   void initState() {
     super.initState();
@@ -103,12 +125,14 @@ class _CommunityScreenState extends State<CommunityScreen> {
           .toList();
       if (!mounted || generation != loadGeneration) return;
       setState(() {
-        posts = more
+        final nextPosts = more
             ? [
                 ...posts,
                 ...rows.where((r) => !posts.any((p) => p['id'] == r['id']))
               ]
             : rows;
+        posts = nextPosts;
+        _searchIndex = _buildSearchIndex(nextPosts);
         cursor = result['cursor'] as String?;
         me = result['me'] is Map ? result['me']['name'] as String? : null;
         isAdmin = result['me'] is Map && result['me']['isAdmin'] == true;
@@ -195,9 +219,71 @@ class _CommunityScreenState extends State<CommunityScreen> {
     return '${date.month}.${date.day} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
   }
 
+  Widget _buildPostCard(BuildContext context, Map<String, dynamic> post) {
+    final isSaved = bookmarkedIds.contains('${post['id']}');
+    return GlassCard(
+        semanticContainer: false,
+        margin: const EdgeInsets.only(bottom: 16),
+        child: Padding(
+            padding: EdgeInsets.all(compactPosts ? 16 : 22),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const CircleAvatar(
+                    radius: 18,
+                    child: AppSymbol(Icons.person_outline, size: 20)),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Text('${post['author']}',
+                          style: const TextStyle(fontWeight: FontWeight.w800)),
+                      Text(stamp(post['createdAt']),
+                          style: const TextStyle(fontSize: 12))
+                    ])),
+                IconButton(
+                    tooltip: isSaved ? '저장 취소' : '관심 글 저장',
+                    onPressed: () => toggleBookmark(post),
+                    icon: AppSymbol(
+                        isSaved ? Icons.bookmark : Icons.bookmark_border,
+                        color: isSaved ? AppStyle.blueOf(context) : null)),
+                if (post['mine'] == true)
+                  IconButton(
+                      tooltip: '내 글 삭제',
+                      onPressed: deleting ? null : () => remove(post),
+                      icon: const AppSymbol(Icons.delete_outline))
+              ]),
+              const SizedBox(height: 18),
+              if (post['pinned'] == true) const Chip(label: Text('공지')),
+              if (post['hasImage'] == true) const Text('사진 첨부'),
+              InkWell(
+                  onTap: () => openPost(post),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Text('${post['title']}',
+                          style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              height: 1.4)))),
+              const SizedBox(height: 10),
+              Text('${post['body']}',
+                  maxLines: compactPosts ? 1 : 4,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 16, height: 1.7)),
+              const SizedBox(height: 12),
+              AppButton.outlinedIcon(
+                  onPressed: () => openPost(post),
+                  icon: const AppSymbol(Icons.chat_bubble_outline),
+                  label: const Text('댓글 · 좋아요')),
+            ])));
+  }
+
   @override
   Widget build(BuildContext context) {
     final visible = visiblePosts;
+    final hasLoadMore = cursor != null && !loading;
     return Scaffold(
       appBar: AppNavigationBar(title: Text('커뮤니티'), actions: [
         if (isAdmin)
@@ -238,291 +324,226 @@ class _CommunityScreenState extends State<CommunityScreen> {
               constraints: BoxConstraints(maxWidth: 760),
               child: RefreshIndicator.adaptive(
                   onRefresh: load,
-                  child: ListView(
+                  child: ListView.builder(
                       physics: AlwaysScrollableScrollPhysics(),
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
                       padding: EdgeInsets.fromLTRB(20, 16, 20, 100),
-                      children: [
-                        if (AppStyle.isBeta(context))
-                          Semantics(
-                              container: true,
-                              explicitChildNodes: true,
-                              child: GlassSurface(
-                                  padding: EdgeInsets.all(24),
-                                  child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(children: [
-                                          AppSymbol(Icons.spa_outlined,
-                                              color: AppStyle.mintOf(context),
-                                              size: 18),
-                                          SizedBox(width: 8),
-                                          Text('우리의 작은 쉼터',
-                                              style: TextStyle(
-                                                  color:
-                                                      AppStyle.mintOf(context),
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w700))
-                                        ]),
-                                        SizedBox(height: 14),
-                                        Text('함께 나누는 이야기',
-                                            style: TextStyle(
-                                                fontSize: 26,
-                                                fontWeight: FontWeight.w800,
-                                                color:
-                                                    AppStyle.inkOf(context))),
-                                        SizedBox(height: 10),
-                                        Text(
-                                            me == null
-                                                ? '동료들과 일상의 이야기를 나눠보세요.'
-                                                : '$me 님, 오늘의 이야기를 들려주세요.',
-                                            style: TextStyle(
-                                                height: 1.7,
-                                                color:
-                                                    AppStyle.mutedOf(context))),
-                                      ])))
-                        else ...[
-                          Text('함께 나누는 이야기',
-                              style: TextStyle(
-                                  fontSize: 26, fontWeight: FontWeight.w800)),
-                          SizedBox(height: 10),
-                          Text(
-                              me == null
-                                  ? '동료들과 일상의 이야기를 나눠보세요.'
-                                  : '$me 님, 오늘의 이야기를 들려주세요.',
-                              style: TextStyle(height: 1.6)),
-                          SizedBox(height: 24),
-                        ],
-                        if (AppStyle.isBeta(context)) SizedBox(height: 24),
-                        AppTextField(
-                            controller: search,
-                            textInputAction: TextInputAction.search,
-                            onSubmitted: (_) =>
-                                FocusScope.of(context).unfocus(),
-                            onTapOutside: (_) =>
-                                FocusScope.of(context).unfocus(),
-                            onChanged: (v) => setState(() => query = v),
-                            decoration: InputDecoration(
-                                suffixIcon: query.isEmpty
-                                    ? null
-                                    : IconButton(
-                                        tooltip: '검색 지우기',
-                                        onPressed: () {
-                                          search.clear();
-                                          setState(() => query = '');
-                                        },
-                                        icon: AppSymbol(Icons.close)),
-                                labelText: '불러온 글 검색',
-                                hintText: '제목 · 내용 · 작성자',
-                                prefixIcon: AppSymbol(Icons.search))),
-                        SizedBox(height: 12),
-                        Wrap(spacing: 8, children: [
-                          AppChoiceChip(
-                              label: Text('내 글만'),
-                              selected: onlyMine,
-                              onSelected: (v) => setState(() => onlyMine = v)),
-                          AppChoiceChip(
-                              label: Text('공지'),
-                              selected: onlyNotices,
-                              onSelected: (v) =>
-                                  setState(() => onlyNotices = v)),
-                          AppChoiceChip(
-                              label: Text('사진 있는 글'),
-                              selected: onlyPhotos,
-                              onSelected: (v) =>
-                                  setState(() => onlyPhotos = v)),
-                          AppChoiceChip(
-                              label: Text(bookmarkedIds.isEmpty
-                                  ? '저장한 글'
-                                  : '저장한 글 ${bookmarkedIds.length}'),
-                              selected: onlyBookmarked,
-                              onSelected: (v) =>
-                                  setState(() => onlyBookmarked = v)),
-                          Chip(label: Text('불러온 글 ${posts.length}개')),
-                          if (query.isNotEmpty ||
-                              onlyMine ||
-                              onlyNotices ||
-                              onlyPhotos ||
-                              onlyBookmarked ||
-                              sort != CommunitySort.newest)
-                            AppButton.plain(
-                                onPressed: resetFilters, child: Text('필터 초기화'))
-                        ]),
-                        SizedBox(height: 12),
-                        Align(
-                            alignment: Alignment.centerRight,
-                            child: AppButton.plainIcon(
-                                onPressed: () => setState(
-                                    () => compactPosts = !compactPosts),
-                                icon: AppSymbol(compactPosts
-                                    ? Icons.view_agenda_outlined
-                                    : Icons.view_list_outlined),
-                                label:
-                                    Text(compactPosts ? '자세히 보기' : '간단히 보기'))),
-                        Text('정렬 · 불러온 글 기준',
-                            style: TextStyle(
-                                fontSize: 12,
-                                color: AppStyle.mutedOf(context))),
-                        SizedBox(height: 6),
-                        Wrap(spacing: 8, runSpacing: 4, children: [
-                          for (final option in [
-                            (CommunitySort.newest, '최신순'),
-                            (CommunitySort.oldest, '오래된순'),
-                            (CommunitySort.notices, '공지 먼저'),
-                          ])
-                            AppChoiceChip(
-                                label: Text(option.$2),
-                                selected: sort == option.$1,
-                                onSelected: (selected) {
-                                  if (selected) {
-                                    setState(() => sort = option.$1);
-                                  }
-                                }),
-                        ]),
-                        SizedBox(height: 12),
-                        if (!loading &&
-                            (query.isNotEmpty ||
-                                onlyMine ||
-                                onlyNotices ||
-                                onlyPhotos ||
-                                onlyBookmarked))
-                          Padding(
-                              padding: EdgeInsets.only(bottom: 12),
-                              child: Semantics(
-                                  container: true,
-                                  child: Text(
-                                      '검색 결과 ${visible.length}개 · 불러온 글 기준',
-                                      style: TextStyle(
-                                          color: AppStyle.mutedOf(context))))),
-                        if (!loading && posts.isNotEmpty && visible.isEmpty)
-                          Text('검색 조건에 맞는 글이 없어요. 이전 글도 불러와 보세요.'),
-                        if (error != null)
-                          GlassCard(
-                              child: Padding(
-                                  padding: EdgeInsets.all(20),
-                                  child: Column(children: [
-                                    Text(error!),
-                                    SizedBox(height: 12),
-                                    AppButton.outlined(
-                                        onPressed: loading ? null : load,
-                                        child: Text('다시 시도'))
-                                  ]))),
-                        if (loading && posts.isNotEmpty) AppProgressIndicator(),
-                        if (loading && posts.isEmpty)
-                          Padding(
-                              padding: EdgeInsets.all(24),
-                              child: AppStyle.isBeta(context)
-                                  ? const LoadingSkeleton(
-                                      label: '동료들의 이야기를 불러오고 있어요.',
-                                      scrollable: false)
-                                  : Center(child: AppActivityIndicator())),
-                        if (!loading && error == null && posts.isEmpty)
-                          Padding(
-                              padding: EdgeInsets.symmetric(vertical: 64),
-                              child: Column(children: [
-                                AppIcon(AppIconKind.community, size: 48),
-                                SizedBox(height: 16),
-                                Text('아직 이야기가 없어요.',
-                                    style: TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w800)),
-                                SizedBox(height: 8),
-                                Text('첫 번째 이야기를 남겨보세요.')
-                              ])),
-                        for (final post in visible)
-                          GlassCard(
-                              semanticContainer: false,
-                              margin: EdgeInsets.only(bottom: 16),
-                              child: Padding(
-                                  padding:
-                                      EdgeInsets.all(compactPosts ? 16 : 22),
-                                  child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(children: [
-                                          CircleAvatar(
-                                              radius: 18,
-                                              child: AppSymbol(
-                                                  Icons.person_outline,
-                                                  size: 20)),
-                                          SizedBox(width: 10),
-                                          Expanded(
-                                              child: Column(
-                                                  crossAxisAlignment:
-                                                      CrossAxisAlignment.start,
-                                                  children: [
-                                                Text('${post['author']}',
-                                                    style: TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.w800)),
-                                                Text(stamp(post['createdAt']),
-                                                    style:
-                                                        TextStyle(fontSize: 12))
-                                              ])),
-                                          IconButton(
-                                              tooltip: bookmarkedIds
-                                                      .contains('${post['id']}')
-                                                  ? '저장 취소'
-                                                  : '관심 글 저장',
-                                              onPressed: () =>
-                                                  toggleBookmark(post),
-                                              icon: AppSymbol(
-                                                  bookmarkedIds.contains(
-                                                          '${post['id']}')
-                                                      ? Icons.bookmark
-                                                      : Icons.bookmark_border,
-                                                  color: bookmarkedIds.contains(
-                                                          '${post['id']}')
-                                                      ? AppStyle.blueOf(context)
-                                                      : null)),
-                                          if (post['mine'] == true)
-                                            IconButton(
-                                                tooltip: '내 글 삭제',
-                                                onPressed: deleting
-                                                    ? null
-                                                    : () => remove(post),
-                                                icon: AppSymbol(
-                                                    Icons.delete_outline))
-                                        ]),
-                                        SizedBox(height: 18),
-                                        if (post['pinned'] == true)
-                                          Chip(label: Text('공지')),
-                                        if (post['hasImage'] == true)
-                                          Text('사진 첨부'),
-                                        InkWell(
-                                            onTap: () => openPost(post),
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                            child: Padding(
-                                                padding: EdgeInsets.symmetric(
-                                                    vertical: 6),
-                                                child: Text('${post['title']}',
-                                                    style: TextStyle(
-                                                        fontSize: 20,
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                        height: 1.4)))),
-                                        SizedBox(height: 10),
-                                        Text('${post['body']}',
-                                            maxLines: compactPosts ? 1 : 4,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                                fontSize: 16, height: 1.7)),
-                                        SizedBox(height: 12),
-                                        AppButton.outlinedIcon(
-                                            onPressed: () => openPost(post),
-                                            icon: AppSymbol(
-                                                Icons.chat_bubble_outline),
-                                            label: Text('댓글 · 좋아요')),
-                                      ]))),
-                        if (cursor != null && !loading)
-                          AppButton.outlined(
+                      itemCount: 1 + visible.length + (hasLoadMore ? 1 : 0),
+                      itemBuilder: (context, index) {
+                        if (index > 0) {
+                          final postIdx = index - 1;
+                          if (postIdx < visible.length) {
+                            return _buildPostCard(context, visible[postIdx]);
+                          }
+                          return AppButton.outlined(
                               onPressed: () => load(more: true),
-                              child: Text('이전 글 더 보기')),
-                      ])))),
+                              child: Text('이전 글 더 보기'));
+                        }
+                        return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (AppStyle.isBeta(context))
+                                Semantics(
+                                    container: true,
+                                    explicitChildNodes: true,
+                                    child: GlassSurface(
+                                        padding: EdgeInsets.all(24),
+                                        child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(children: [
+                                                AppSymbol(Icons.spa_outlined,
+                                                    color: AppStyle.mintOf(
+                                                        context),
+                                                    size: 18),
+                                                SizedBox(width: 8),
+                                                Text('우리의 작은 쉼터',
+                                                    style: TextStyle(
+                                                        color: AppStyle.mintOf(
+                                                            context),
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.w700))
+                                              ]),
+                                              SizedBox(height: 14),
+                                              Text('함께 나누는 이야기',
+                                                  style: TextStyle(
+                                                      fontSize: 26,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: AppStyle.inkOf(
+                                                          context))),
+                                              SizedBox(height: 10),
+                                              Text(
+                                                  me == null
+                                                      ? '동료들과 일상의 이야기를 나눠보세요.'
+                                                      : '$me 님, 오늘의 이야기를 들려주세요.',
+                                                  style: TextStyle(
+                                                      height: 1.7,
+                                                      color: AppStyle.mutedOf(
+                                                          context))),
+                                            ])))
+                              else ...[
+                                Text('함께 나누는 이야기',
+                                    style: TextStyle(
+                                        fontSize: 26,
+                                        fontWeight: FontWeight.w800)),
+                                SizedBox(height: 10),
+                                Text(
+                                    me == null
+                                        ? '동료들과 일상의 이야기를 나눠보세요.'
+                                        : '$me 님, 오늘의 이야기를 들려주세요.',
+                                    style: TextStyle(height: 1.6)),
+                                SizedBox(height: 24),
+                              ],
+                              if (AppStyle.isBeta(context))
+                                SizedBox(height: 24),
+                              AppTextField(
+                                  controller: search,
+                                  textInputAction: TextInputAction.search,
+                                  onSubmitted: (_) =>
+                                      FocusScope.of(context).unfocus(),
+                                  onTapOutside: (_) =>
+                                      FocusScope.of(context).unfocus(),
+                                  onChanged: (v) => setState(() => query = v),
+                                  decoration: InputDecoration(
+                                      suffixIcon: query.isEmpty
+                                          ? null
+                                          : IconButton(
+                                              tooltip: '검색 지우기',
+                                              onPressed: () {
+                                                search.clear();
+                                                setState(() => query = '');
+                                              },
+                                              icon: AppSymbol(Icons.close)),
+                                      labelText: '불러온 글 검색',
+                                      hintText: '제목 · 내용 · 작성자',
+                                      prefixIcon: AppSymbol(Icons.search))),
+                              SizedBox(height: 12),
+                              Wrap(spacing: 8, children: [
+                                AppChoiceChip(
+                                    label: Text('내 글만'),
+                                    selected: onlyMine,
+                                    onSelected: (v) =>
+                                        setState(() => onlyMine = v)),
+                                AppChoiceChip(
+                                    label: Text('공지'),
+                                    selected: onlyNotices,
+                                    onSelected: (v) =>
+                                        setState(() => onlyNotices = v)),
+                                AppChoiceChip(
+                                    label: Text('사진 있는 글'),
+                                    selected: onlyPhotos,
+                                    onSelected: (v) =>
+                                        setState(() => onlyPhotos = v)),
+                                AppChoiceChip(
+                                    label: Text(bookmarkedIds.isEmpty
+                                        ? '저장한 글'
+                                        : '저장한 글 ${bookmarkedIds.length}'),
+                                    selected: onlyBookmarked,
+                                    onSelected: (v) =>
+                                        setState(() => onlyBookmarked = v)),
+                                Chip(label: Text('불러온 글 ${posts.length}개')),
+                                if (query.isNotEmpty ||
+                                    onlyMine ||
+                                    onlyNotices ||
+                                    onlyPhotos ||
+                                    onlyBookmarked ||
+                                    sort != CommunitySort.newest)
+                                  AppButton.plain(
+                                      onPressed: resetFilters,
+                                      child: Text('필터 초기화'))
+                              ]),
+                              SizedBox(height: 12),
+                              Align(
+                                  alignment: Alignment.centerRight,
+                                  child: AppButton.plainIcon(
+                                      onPressed: () => setState(
+                                          () => compactPosts = !compactPosts),
+                                      icon: AppSymbol(compactPosts
+                                          ? Icons.view_agenda_outlined
+                                          : Icons.view_list_outlined),
+                                      label: Text(
+                                          compactPosts ? '자세히 보기' : '간단히 보기'))),
+                              Text('정렬 · 불러온 글 기준',
+                                  style: TextStyle(
+                                      fontSize: 12,
+                                      color: AppStyle.mutedOf(context))),
+                              SizedBox(height: 6),
+                              Wrap(spacing: 8, runSpacing: 4, children: [
+                                for (final option in [
+                                  (CommunitySort.newest, '최신순'),
+                                  (CommunitySort.oldest, '오래된순'),
+                                  (CommunitySort.notices, '공지 먼저'),
+                                ])
+                                  AppChoiceChip(
+                                      label: Text(option.$2),
+                                      selected: sort == option.$1,
+                                      onSelected: (selected) {
+                                        if (selected) {
+                                          setState(() => sort = option.$1);
+                                        }
+                                      }),
+                              ]),
+                              SizedBox(height: 12),
+                              if (!loading &&
+                                  (query.isNotEmpty ||
+                                      onlyMine ||
+                                      onlyNotices ||
+                                      onlyPhotos ||
+                                      onlyBookmarked))
+                                Padding(
+                                    padding: EdgeInsets.only(bottom: 12),
+                                    child: Semantics(
+                                        container: true,
+                                        child: Text(
+                                            '검색 결과 ${visible.length}개 · 불러온 글 기준',
+                                            style: TextStyle(
+                                                color: AppStyle.mutedOf(
+                                                    context))))),
+                              if (!loading &&
+                                  posts.isNotEmpty &&
+                                  visible.isEmpty)
+                                Text('검색 조건에 맞는 글이 없어요. 이전 글도 불러와 보세요.'),
+                              if (error != null)
+                                GlassCard(
+                                    child: Padding(
+                                        padding: EdgeInsets.all(20),
+                                        child: Column(children: [
+                                          Text(error!),
+                                          SizedBox(height: 12),
+                                          AppButton.outlined(
+                                              onPressed: loading ? null : load,
+                                              child: Text('다시 시도'))
+                                        ]))),
+                              if (loading && posts.isNotEmpty)
+                                AppProgressIndicator(),
+                              if (loading && posts.isEmpty)
+                                Padding(
+                                    padding: EdgeInsets.all(24),
+                                    child: AppStyle.isBeta(context)
+                                        ? const LoadingSkeleton(
+                                            label: '동료들의 이야기를 불러오고 있어요.',
+                                            scrollable: false)
+                                        : Center(
+                                            child: AppActivityIndicator())),
+                              if (!loading && error == null && posts.isEmpty)
+                                Padding(
+                                    padding: EdgeInsets.symmetric(vertical: 64),
+                                    child: Column(children: [
+                                      AppIcon(AppIconKind.community, size: 48),
+                                      SizedBox(height: 16),
+                                      Text('아직 이야기가 없어요.',
+                                          style: TextStyle(
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.w800)),
+                                      SizedBox(height: 8),
+                                      Text('첫 번째 이야기를 남겨보세요.')
+                                    ])),
+                            ]);
+                      })))),
     );
   }
 }

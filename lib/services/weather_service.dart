@@ -155,6 +155,7 @@ class WeatherService {
       : _client = client ?? http.Client();
   final http.Client _client;
   final String provider;
+  final Map<String, Future<WeatherNow>> _inflight = {};
   static String? _sessionKey;
   static void clearSessionKey() {
     _sessionKey = null;
@@ -170,17 +171,30 @@ class WeatherService {
     _sessionKey = key.isEmpty ? null : key;
   }
 
-  Future<WeatherNow> fetch(double latitude, double longitude) async {
+  Future<WeatherNow> fetch(double latitude, double longitude) {
     if (!latitude.isFinite ||
         !longitude.isFinite ||
         latitude.abs() > 90 ||
         longitude.abs() > 180) {
-      throw const FormatException('coordinates');
+      return Future<WeatherNow>.error(const FormatException('coordinates'));
     }
+    final latKey = latitude.toStringAsFixed(2);
+    final lonKey = longitude.toStringAsFixed(2);
+    final flightKey = '$provider|${_sessionKey ?? ''}|$latKey,$lonKey';
+    final existing = _inflight[flightKey];
+    if (existing != null) return existing;
+    final task = _fetchOnce(latKey, lonKey).whenComplete(() {
+      _inflight.remove(flightKey);
+    });
+    _inflight[flightKey] = task;
+    return task;
+  }
+
+  Future<WeatherNow> _fetchOnce(String latFixed, String lonFixed) async {
     final uri = provider == 'open-meteo'
         ? Uri.https('api.open-meteo.com', '/v1/forecast', {
-            'latitude': latitude.toStringAsFixed(2),
-            'longitude': longitude.toStringAsFixed(2),
+            'latitude': latFixed,
+            'longitude': lonFixed,
             'current':
                 'temperature_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m,relative_humidity_2m,wind_direction_10m',
             'wind_speed_unit': 'ms',
@@ -189,8 +203,8 @@ class WeatherService {
           })
         : Uri.base
             .replace(path: '/api/weather', fragment: '', queryParameters: {
-            'lat': latitude.toStringAsFixed(2),
-            'lon': longitude.toStringAsFixed(2),
+            'lat': latFixed,
+            'lon': lonFixed,
           });
     final target =
         provider == 'open-meteo' ? 'weather/open-meteo' : 'weather/kma';
@@ -275,6 +289,7 @@ class WeatherService {
   }
 
   void dispose() {
+    _inflight.clear();
     _client.close();
   }
 }

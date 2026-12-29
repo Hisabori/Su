@@ -298,6 +298,16 @@ function inspectStorageEnv(env = process.env) {
  };
 }
 
+function readPubspecVersion(rootDir = path.resolve(__dirname, '..')) {
+ try {
+  const raw = fs.readFileSync(path.join(rootDir, 'pubspec.yaml'), 'utf8');
+  const match = /^version:\s*(\S+)/m.exec(raw);
+  return match ? match[1].trim() : null;
+ } catch {
+  return null;
+ }
+}
+
 function readVerificationSummary(rootDir = path.resolve(__dirname, '..')) {
  const file = path.join(rootDir, 'verification.json');
  const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -321,6 +331,9 @@ function helpText() {
   '  node scripts/suho-cli.cjs <명령> [옵션]   (또는 .\\suho.cmd <명령>)',
   '',
   '주요 명령:',
+  '  doctor [--url=<주소>] [--strict] [--json]',
+  '      런타임·버전 정합성·스토리지 환경변수·6개 라이브 엔드포인트 응답속도 통합 진단',
+  '',
   '  health [--url=<주소>] [--strict] [--json]',
   '      앱 셸·관리 콘솔·점검 게이트·커뮤니티·날씨·버스 6개 엔드포인트 상태 및 응답시간 점검',
   '',
@@ -330,8 +343,8 @@ function helpText() {
   '  maintenance [status|on|off|auto] [--via=admin|operator] [--json]',
   '      점검 모드 상태 확인 또는 전환 (기본 status; admin은 즉시 반영, operator는 Vercel 재배포)',
   '',
-  '  admin <status|access|posts|reports|pin|unpin|hide|unhide|resolve> [대상ID] [--json]',
-  '      원격 PWA 관리자 조회 및 커뮤니티 공지·숨김·신고 처리 (종료 시 세션 자동 로그아웃)',
+  '  admin <overview|status|access|posts|reports|pin|unpin|hide|unhide|resolve> [대상ID] [--json]',
+  '      원격 PWA 관리자 통합 대시보드·조회 및 커뮤니티 공지·숨김·신고 처리 (종료 시 자동 로그아웃)',
   '',
   '  storage <status|migrate> [--dry-run|--apply] [--prefix=...] [--json]',
   '      스토리지 백엔드(Supabase KV / Vercel Blob) 설정 진단 및 데이터 마이그레이션',
@@ -384,6 +397,88 @@ async function runCli(argv, deps = {}) {
    `- 통과 테스트: Flutter ${d.flutterTestsPassed}개 · Node ${d.nodeTestsPassed}개`,
   ].join('\n'));
   return { exitCode: 0, data: info };
+ }
+
+ if (command === 'doctor') {
+  const nodeMajor = Number(process.versions.node.split('.')[0]);
+  const nodeOk = Number.isFinite(nodeMajor) && nodeMajor >= 22;
+  const verification = readVerificationSummary(rootDir);
+  const pubspecVersion = readPubspecVersion(rootDir);
+  const versionSynced = !pubspecVersion || pubspecVersion === verification.version;
+  const storage = inspectStorageEnv(env);
+  const warnings = [];
+  if (!nodeOk) {
+   warnings.push(`Node.js 22 이상이 권장됩니다. (현재 v${process.versions.node})`);
+  }
+  if (!versionSynced) {
+   warnings.push(`pubspec.yaml(${pubspecVersion})과 verification.json(${verification.version}) 버전이 다릅니다.`);
+  }
+  if (!['auto', 'supabase', 'blob'].includes(storage.configuredMode)) {
+   warnings.push(`알 수 없는 STORAGE_BACKEND 값입니다: ${storage.configuredMode}`);
+  }
+  if (storage.supabaseUrlConfigured !== storage.supabaseServiceKeyConfigured) {
+   warnings.push('SUPABASE_URL과 SUPABASE_SERVICE_ROLE_KEY 중 하나만 설정되어 있습니다.');
+  }
+  if (storage.configuredMode === 'supabase' && (!storage.supabaseUrlConfigured || !storage.supabaseServiceKeyConfigured)) {
+   warnings.push('STORAGE_BACKEND=supabase 모드이나 필수 Supabase 환경변수가 누락되었습니다.');
+  }
+  const health = await runHealth({
+   baseUrl,
+   fetcher,
+   strictOptional: flags.strict === true,
+  });
+  for (const item of health.checks) {
+   if (!item.ok && item.detail.includes('BUS-KEY-UNREGISTERED')) {
+    warnings.push('TAGO 버스 API 키가 미등록 상태입니다. [BUS-KEY-UNREGISTERED] (Vercel TAGO_SERVICE_KEY 활용승인 확인)');
+   } else if (!item.ok && item.detail.includes('WX-NOT-CONFIGURED')) {
+    warnings.push('기상청 날씨 API 키(KMA_SERVICE_KEY)가 설정되지 않았습니다. [WX-NOT-CONFIGURED]');
+   }
+  }
+  const timings = health.checks.map(c => c.ms).filter(n => Number.isFinite(n));
+  const avgMs = timings.length
+   ? Math.round(timings.reduce((a, b) => a + b, 0) / timings.length)
+   : 0;
+  const slowest = health.checks.reduce(
+   (prev, cur) => (!prev || cur.ms > prev.ms ? cur : prev),
+   null
+  );
+  const ok = nodeOk && versionSynced && health.ok;
+  const report = {
+   checkedAt: health.checkedAt,
+   ok,
+   runtime: { node: process.versions.node, nodeOk },
+   project: {
+    version: verification.version,
+    pubspecVersion,
+    versionSynced,
+    flutterTestsPassed: verification.flutterTestsPassed,
+    nodeTestsPassed: verification.nodeTestsPassed,
+   },
+   storage,
+   latency: {
+    avgMs,
+    maxMs: slowest ? slowest.ms : 0,
+    slowestEndpoint: slowest ? slowest.name : null,
+   },
+   health,
+   warnings,
+  };
+  printOutput(report, { json: asJson, stdout }, r => {
+   const lines = [
+    `[수호천사 통합 운영 진단 (doctor)] ${r.ok ? '양호' : '점검 필요'}`,
+    `- 런타임: Node v${r.runtime.node} (${r.runtime.nodeOk ? '정상' : '업그레이드 권장'})`,
+    `- 버전 정합성: v${r.project.version} (${r.project.versionSynced ? '일치' : '불일치'}) · 테스트 Flutter ${r.project.flutterTestsPassed} / Node ${r.project.nodeTestsPassed}`,
+    `- 로컬 스토리지 모드: ${r.storage.resolvedBackend} (설정=${r.storage.configuredMode})`,
+    `- 라이브 헬스체크 (${r.health.target}): 필수 실패 ${r.health.coreFailed}건 · 선택 미준비 ${r.health.optionalFailed}건`,
+    `- 응답 속도: 평균 ${r.latency.avgMs}ms · 최대 ${r.latency.maxMs}ms${r.latency.slowestEndpoint ? ` (${r.latency.slowestEndpoint})` : ''}`,
+   ];
+   if (r.warnings.length) {
+    lines.push('', '참고 및 권장 조치:');
+    for (const w of r.warnings) lines.push(`  * ${w}`);
+   }
+   return lines.join('\n');
+  });
+  return { exitCode: ok ? 0 : 1, data: report };
  }
 
  if (command === 'health') {
@@ -517,6 +612,22 @@ async function runCli(argv, deps = {}) {
   const data = await withAdminSession(
    { baseUrl, fetcher, env, promptPassword },
    async call => {
+    if (sub === 'overview') {
+     const [status, reports, requests, access] = await Promise.all([
+      call('pwa_admin_status'),
+      call('pwa_admin_reports'),
+      call('pwa_admin_requests', { limit: 15 }),
+      call('pwa_admin_access'),
+     ]);
+     return {
+      status,
+      openReports: (reports.reports || []).length,
+      reports: (reports.reports || []).slice(0, 5),
+      requestSummary: requests.summary || {},
+      recentAccessCount: (access.records || []).length,
+      recentAccess: (access.records || []).slice(0, 5),
+     };
+    }
     if (sub === 'status') return call('pwa_admin_status');
     if (sub === 'access') return call('pwa_admin_access');
     if (sub === 'posts') return call('pwa_admin_posts');
@@ -534,12 +645,26 @@ async function runCli(argv, deps = {}) {
      return call('pwa_admin_resolve', { key: targetId });
     }
     throw new CliError(
-     '지원하지 않는 admin 하위 명령입니다. (status|access|posts|reports|pin|unpin|hide|unhide|resolve)'
+     '지원하지 않는 admin 하위 명령입니다. (overview|status|access|posts|reports|pin|unpin|hide|unhide|resolve)'
     );
    }
   );
 
   printOutput(data, { json: asJson, stdout }, d => {
+   if (sub === 'overview') {
+    const st = d.status || {};
+    const rs = d.requestSummary || {};
+    const lines = [
+     `[PWA 관리자 통합 대시보드] 운영: ${st.active ? '점검 중' : '정상'} · 저장소: ${st.storageBackend || 'blob'} (${st.source || 'default'})`,
+     `- 미처리 신고: ${d.openReports}건`,
+     `- 서버 요청 요약: 누적 ${rs.total ?? 0}건 · 오류 ${rs.errors ?? 0}건 · 지연 ${rs.slow_requests ?? 0}건 · 평균 ${rs.avg_duration_ms ?? '-'}ms`,
+     `- 최근 접속 기록: ${d.recentAccessCount}건 조회됨`,
+    ];
+    for (const r of d.recentAccess || []) {
+     lines.push(`  · [${r.at}] UID ${r.user_id} (${r.name || '이름 미확인'}) · ${r.kind}`);
+    }
+    return lines.join('\n');
+   }
    if (sub === 'status') {
     return `[PWA 관리 상태] 운영: ${d.active ? '점검 중' : '정상'} · 저장소: ${d.storageBackend || 'blob'} · 제어 기준: ${d.source || 'default'}`;
    }
@@ -557,7 +682,7 @@ async function runCli(argv, deps = {}) {
     return [
      `[커뮤니티 게시글] 표시 ${rows.length}건`,
      ...rows.map(
-      p => `- ${p.id} | ${p.author}: ${p.title}${p.hasImage ? ' [사진]' : ''}`
+      p => `- ${p.id} | ${p.author}: ${p.title}${p.pinned ? ' [공지]' : ''}${p.hidden ? ' [숨김]' : ''}${p.hasImage ? ' [사진]' : ''}${p.updatedAt ? ' [수정됨]' : ''}`
      ),
     ].join('\n');
    }

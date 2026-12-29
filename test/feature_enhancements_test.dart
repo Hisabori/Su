@@ -1,15 +1,54 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:suho_angel/screens/access_log_screen.dart';
 import 'package:suho_angel/screens/community_screen.dart';
+import 'package:suho_angel/screens/device_history_screen.dart';
+import 'package:suho_angel/services/access_service.dart';
+import 'package:suho_angel/services/bus_service.dart';
 import 'package:suho_angel/services/community_bookmark_service.dart';
 import 'package:suho_angel/services/community_service.dart';
 import 'package:suho_angel/services/device_history_service.dart';
 import 'package:suho_angel/services/local_store.dart';
+import 'package:suho_angel/services/weather_service.dart';
 import 'package:suho_angel/theme/app_style.dart';
 import 'package:suho_angel/utils/device_summary.dart';
 import 'package:suho_angel/widgets/completion_panel.dart';
+import 'package:suho_angel/widgets/ios_controls.dart';
 import 'package:suho_angel/widgets/question_panel.dart';
 import 'api_contract_test.dart' show MemorySession;
+
+class _MultiAccessFixture extends AccessService {
+  @override
+  Future<Map<String, dynamic>> list({String? cursor}) async => {
+        'records': [
+          {
+            'user_id': 31,
+            'name': '관리자',
+            'event_id': 'e1',
+            'at': '2026-12-29T01:00:00Z',
+            'kind': 'password_login',
+            'client': 'web',
+            'os': 'windows',
+            'browser': 'chrome',
+          },
+          {
+            'user_id': 42,
+            'name': '동료 직원',
+            'event_id': 'e2',
+            'at': '2026-12-29T01:05:00Z',
+            'kind': 'session_open',
+            'client': 'ios',
+            'os': 'ios',
+            'browser': 'safari',
+          },
+        ],
+        'cursor': null,
+      };
+}
 
 class _SyncMemoryStore implements LocalStore {
   final _data = <String, String>{};
@@ -254,5 +293,203 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('중요 안내 글'), findsOneWidget);
     expect(find.text('일상 인사 글'), findsNothing);
+  });
+
+  test(
+      'WeatherService and BusService coalesce concurrent identical requests without caching across sequential refreshes',
+      () async {
+    var weatherCalls = 0;
+    final weatherGate = Completer<void>();
+    final weather = WeatherService(
+      client: MockClient((_) async {
+        weatherCalls++;
+        await weatherGate.future;
+        return http.Response(
+          jsonEncode({
+            'source': 'kma',
+            'current': {
+              'temperature_2m': 3.5,
+              'apparent_temperature': null,
+              'wind_speed_10m': 2.0,
+              'precipitation': 0.0,
+              'weather_code': 0,
+              'is_day': 1,
+              'time': DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000,
+            },
+          }),
+          200,
+        );
+      }),
+    );
+
+    final f1 = weather.fetch(37.566, 126.978);
+    final f2 = weather.fetch(37.569, 126.981); // Same 2-decimal grid (37.57, 126.98)
+    weatherGate.complete();
+    final results = await Future.wait([f1, f2]);
+    expect(weatherCalls, 1);
+    expect(results[0].temperature, 3.5);
+    expect(results[1].temperature, 3.5);
+
+    // Subsequent refresh performs a fresh request.
+    await weather.fetch(37.566, 126.978);
+    expect(weatherCalls, 2);
+    weather.dispose();
+
+    var busCalls = 0;
+    final busGate = Completer<void>();
+    final bus = BusService(
+      client: MockClient((_) async {
+        busCalls++;
+        await busGate.future;
+        return http.Response(
+          jsonEncode({
+            'source': 'tago',
+            'fetchedAt': '2026-12-29T01:00:00Z',
+            'items': [
+              {'route': '100', 'type': '일반', 'seconds': 90, 'stopsAway': 2}
+            ],
+          }),
+          200,
+          headers: {'content-type': 'application/json; charset=utf-8'},
+        );
+      }),
+    );
+    final b1 = bus.arrivals('25', 'NODE1');
+    final b2 = bus.arrivals('25', 'NODE1');
+    busGate.complete();
+    await Future.wait([b1, b2]);
+    expect(busCalls, 1);
+    await bus.arrivals('25', 'NODE1');
+    expect(busCalls, 2);
+    bus.dispose();
+  });
+
+  testWidgets(
+      'AccessLogScreen filters by access kind and formats sanitized summary report',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final service = _MultiAccessFixture();
+    addTearDown(service.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppStyle.theme(),
+        home: AccessLogScreen(service: service),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('관리자 · ID 31'), findsOneWidget);
+    expect(find.text('동료 직원 · ID 42'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(AppChoiceChip, '비밀번호 로그인'));
+    await tester.pumpAndSettle();
+    expect(find.text('관리자 · ID 31'), findsOneWidget);
+    expect(find.text('동료 직원 · ID 42'), findsNothing);
+
+    final summary = formatAccessLogSummary(
+      const [
+        {
+          'user_id': 31,
+          'name': '관리자',
+          'at': '2026-12-29T01:00:00Z',
+          'kind': 'password_login',
+          'client': 'web',
+        }
+      ],
+      totalLoaded: 2,
+      formatStamp: (v) => '$v',
+      formatDevice: (_) => '웹',
+    );
+    expect(summary, contains('[수호천사 접속 기록 요약]'));
+    expect(summary, contains('고유 사용자 1명'));
+    expect(summary, contains('비밀번호 로그인 1건'));
+  });
+
+  testWidgets(
+      'DeviceHistoryScreen filters high-load and error readings with virtualized list',
+      (tester) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    final now = DateTime.now();
+    final rows = [
+      DeviceReading(
+        userId: 31,
+        partner: 'P1',
+        kiosk: 'K1',
+        name: '여주 1호기',
+        at: now.subtract(const Duration(minutes: 30)),
+        current: 25,
+        capacity: 100,
+        available: true,
+      ),
+      DeviceReading(
+        userId: 31,
+        partner: 'P1',
+        kiosk: 'K1',
+        name: '여주 1호기',
+        at: now.subtract(const Duration(minutes: 20)),
+        current: 88,
+        capacity: 100,
+        available: true,
+      ),
+      DeviceReading(
+        userId: 31,
+        partner: 'P1',
+        kiosk: 'K1',
+        name: '여주 1호기',
+        at: now.subtract(const Duration(minutes: 10)),
+        current: null,
+        capacity: null,
+        available: false,
+        error: '통신 점검',
+        errorCode: 'DVC-101',
+      ),
+    ];
+
+    final history = DeviceHistoryService(
+      store: _SyncMemoryStore(),
+      remoteLoad: () async => rows,
+    );
+    final monitor = DeviceMonitor(
+      fetch: () async => rows.last,
+      history: history,
+    );
+    addTearDown(monitor.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppStyle.theme(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: DeviceHistoryScreen(
+          monitor: monitor,
+          userId: 31,
+          partner: 'P1',
+          kiosk: 'K1',
+          onRefresh: () async {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('조회 기록 3회'), findsOneWidget);
+    await tester.tap(find.widgetWithText(AppChoiceChip, '80% 이상'));
+    await tester.pumpAndSettle();
+    expect(find.text('조회 기록 1 / 3회'), findsOneWidget);
+    expect(find.text('88 / 100'), findsOneWidget);
+    expect(find.text('25 / 100'), findsNothing);
+
+    await tester.tap(find.widgetWithText(AppChoiceChip, '오류·사용불가'));
+    await tester.pumpAndSettle();
+    expect(find.text('조회 기록 1 / 3회'), findsOneWidget);
+    expect(find.text('통신 점검 [DVC-101]'), findsWidgets);
   });
 }

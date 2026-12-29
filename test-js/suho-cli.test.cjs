@@ -166,3 +166,68 @@ test('suho storage status and info never print raw credentials', async () => {
  assert.equal(infoRes.exitCode, 0);
  assert.ok(infoOut.join('\n').includes('1.31.0+62'));
 });
+
+test('suho doctor checks version sync, partial storage env warnings, and endpoint latency', async () => {
+ const fetcher = async url => {
+  const u = new URL(url);
+  if (u.pathname === '/') return new Response('ok', { status: 200 });
+  if (u.pathname === '/pwa-admin.html') return new Response('ok', { status: 200 });
+  if (u.pathname === '/api/maintenance') return Response.json({ active: false });
+  if (u.pathname === '/api/community') return Response.json({ message: 'auth' }, { status: 401 });
+  if (u.pathname === '/api/weather') return Response.json({ source: 'kma', current: { temperature_2m: 2.5 } });
+  return Response.json({ error_code: 'BUS-KEY-UNREGISTERED' }, { status: 503 });
+ };
+ const lines = [];
+ const res = await runCli(['doctor'], {
+  fetcher,
+  env: { SUPABASE_URL: 'https://only-url.supabase.co' },
+  stdout: l => lines.push(l),
+ });
+ assert.equal(res.exitCode, 0);
+ assert.equal(res.data.project.versionSynced, true);
+ assert.ok(res.data.warnings.some(w => w.includes('SUPABASE_URL')));
+ assert.ok(res.data.warnings.some(w => w.includes('BUS-KEY-UNREGISTERED')));
+ assert.ok(lines.join('\n').includes('통합 운영 진단'));
+});
+
+test('suho admin overview runs parallel queries inside one ephemeral session', async () => {
+ const actions = [];
+ const fetcher = async (_url, options) => {
+  const body = JSON.parse(options.body);
+  actions.push(body.action);
+  if (body.action === 'login') {
+   return Response.json({
+    ret: 1,
+    pwa_admin: true,
+    access_token: 'ephemeral-jwt',
+    community_session: 'e'.repeat(64),
+   });
+  }
+  if (body.action === 'pwa_admin_status') {
+   return Response.json({ active: false, storageBackend: 'blob', source: 'admin' });
+  }
+  if (body.action === 'pwa_admin_reports') {
+   return Response.json({ reports: [{ key: 'k1', postId: 'p1', reporter: '동료', reason: '확인 요청' }] });
+  }
+  if (body.action === 'pwa_admin_requests') {
+   return Response.json({ summary: { total: 42, errors: 1, slow_requests: 0, avg_duration_ms: 19 }, records: [] });
+  }
+  if (body.action === 'pwa_admin_access') {
+   return Response.json({ records: [{ at: '2026-12-29T01:00:00Z', user_id: 31, name: '관리자', kind: 'password_login' }] });
+  }
+  return Response.json({ loggedOut: true });
+ };
+
+ const out = [];
+ const res = await runCli(['admin', 'overview'], {
+  fetcher,
+  env: { SUHO_ADMIN_PASSWORD: 'admin-secret-password' },
+  stdout: l => out.push(l),
+ });
+ assert.equal(res.exitCode, 0);
+ assert.equal(actions.filter(a => a === 'login').length, 1);
+ assert.equal(actions.filter(a => a === 'logout').length, 1);
+ assert.equal(res.data.openReports, 1);
+ assert.equal(res.data.recentAccessCount, 1);
+ assert.ok(out.join('\n').includes('미처리 신고: 1건'));
+});

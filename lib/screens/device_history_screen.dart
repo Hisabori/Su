@@ -35,6 +35,7 @@ class DeviceHistoryScreen extends StatefulWidget {
 class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
   List<DeviceReading> records = [];
   bool loading = true, week = false, refreshing = false, loadingMore = false;
+  String listFilter = 'all';
   String? error;
   int generation = 0;
   @override
@@ -134,11 +135,39 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
     }
   }
 
+  Widget _buildReadingRow(DeviceReading reading) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(time(reading.at)),
+          Text(
+              (reading.error == null
+                      ? null
+                      : '${reading.error}${reading.errorCode == null ? '' : ' [${reading.errorCode}]'}') ??
+                  (reading.current == null || reading.capacity == null
+                      ? '용량 정보 없음'
+                      : '${reading.current} / ${reading.capacity}'),
+              style: const TextStyle(fontSize: 12))
+        ])),
+        Text(reading.percentLabel,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+      ]));
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final visible = devicePeriodReadings(records, now: now, week: week);
+    final filteredReadings = switch (listFilter) {
+      'high' => visible.where((r) => (r.percent ?? -1) >= 80).toList(),
+      'issue' => visible
+          .where((r) => r.error != null || r.available == false)
+          .toList(),
+      _ => visible,
+    };
     final latest = records.isEmpty ? null : records.last;
+    final showEmptyHint = !loading && filteredReadings.isEmpty;
     return Scaffold(
         appBar: AppNavigationBar(title: Text('수거기 적재율 기록'), actions: [
           IconButton(
@@ -165,237 +194,273 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
                     constraints: BoxConstraints(maxWidth: 800),
                     child: RefreshIndicator.adaptive(
                         onRefresh: refresh,
-                        child: ListView(
+                        child: ListView.builder(
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: EdgeInsets.all(22),
-                            children: [
-                              Text(latest?.name ?? '배정된 기기',
-                                  style: TextStyle(
-                                      fontSize: 30,
-                                      fontWeight: FontWeight.w800)),
-                              SizedBox(height: 10),
-                              Text('페트병 수거기 · 10분마다 적재율 조회',
-                                  style: TextStyle(height: 1.6)),
-                              SizedBox(height: 16),
-                              if (widget.workCheckNotice != null) ...[
-                                ValueListenableBuilder<String>(
-                                    valueListenable: widget.workCheckNotice!,
-                                    builder: (context, message, _) => Semantics(
-                                        liveRegion: true,
-                                        child: GlassCard(
-                                            child: Padding(
-                                                padding:
-                                                    const EdgeInsets.all(16),
-                                                child: Text(message,
-                                                    style: const TextStyle(
-                                                        height: 1.6)))))),
-                                const SizedBox(height: 16),
-                              ],
-                              if (AppStyle.isIos(context))
-                                ConstrainedBox(
-                                    constraints:
-                                        const BoxConstraints(minHeight: 48),
-                                    child:
-                                        CupertinoSlidingSegmentedControl<bool>(
-                                            groupValue: week,
-                                            thumbColor:
-                                                AppStyle.surfaceOf(context),
-                                            children: const {
-                                              false: Padding(
-                                                  padding: EdgeInsets.symmetric(
-                                                      horizontal: 16,
-                                                      vertical: 8),
-                                                  child: Text('오늘')),
-                                              true: Padding(
-                                                  padding: EdgeInsets.symmetric(
-                                                      horizontal: 16,
-                                                      vertical: 8),
-                                                  child: Text('7일'))
-                                            },
-                                            onValueChanged: (value) {
-                                              if (value != null) {
-                                                setState(() => week = value);
-                                              }
-                                            }))
-                              else
-                                Row(children: [
-                                  AppChoiceChip(
-                                      label: Text('오늘'),
-                                      selected: !week,
-                                      onSelected: (_) =>
-                                          setState(() => week = false)),
-                                  SizedBox(width: 10),
-                                  AppChoiceChip(
-                                      label: Text('7일'),
-                                      selected: week,
-                                      onSelected: (_) =>
-                                          setState(() => week = true))
-                                ]),
-                              SizedBox(height: 18),
-                              if (loading)
-                                Center(child: AppActivityIndicator()),
-                              if (error != null)
-                                Padding(
-                                    padding: const EdgeInsets.only(bottom: 12),
-                                    child: AppButton.plainIcon(
-                                        onPressed: load,
-                                        icon: const AppSymbol(Icons.refresh),
-                                        label: Text('$error 다시 불러오기'))),
-                              GlassCard(
-                                  semanticContainer: false,
-                                  child: Padding(
-                                      padding: EdgeInsets.all(16),
-                                      child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            if (AppStyle.isBeta(context)) ...[
-                                              Row(children: [
-                                                AppIcon(AppIconKind.chart,
-                                                    size: 20),
-                                                SizedBox(width: 6),
-                                                Text('적재율 추이',
-                                                    style: TextStyle(
-                                                        color: AppStyle.coralOf(
-                                                            context),
-                                                        fontWeight:
-                                                            FontWeight.w800))
-                                              ]),
-                                              SizedBox(height: 10),
-                                              Text(
-                                                  latest?.percentLabel ??
-                                                      '측정 전',
-                                                  style: TextStyle(
-                                                      fontSize: 38,
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                      color: AppStyle.inkOf(
-                                                          context))),
-                                              Text(
-                                                  latest == null
-                                                      ? '조회 후 그래프가 표시됩니다.'
-                                                      : '마지막 조회 · ${time(latest.at)}',
-                                                  style: TextStyle(
-                                                      fontSize: 12,
-                                                      color: AppStyle.mutedOf(
-                                                          context))),
-                                              SizedBox(height: 12),
-                                            ],
-                                            DeviceHistoryChart(
-                                                records: visible),
-                                          ]))),
-                              SizedBox(height: 12),
-                              Text(
-                                  widget.monitor.history.cloudConnected
-                                      ? '서버 공유 기록 · 같은 기기에 배정된 다른 클라이언트에서도 볼 수 있어요.'
-                                      : widget.monitor.history.cloudError !=
-                                              null
-                                          ? '서버 연결을 확인하는 동안 이 기기에 저장된 기록을 표시합니다.'
-                                          : '이 기기의 기록 · 서버 연결은 근무를 마친 뒤 다시 로그인하면 활성화됩니다.',
-                                  style: TextStyle(
-                                      fontSize: 12,
-                                      height: 1.6,
-                                      color: AppStyle.mutedOf(context))),
-                              if (widget.monitor.history.cloudError != null)
-                                Text(
-                                    '서버 동기화 지연 · ${widget.monitor.history.cloudError}',
-                                    style:
-                                        TextStyle(fontSize: 12, height: 1.6)),
-                              SizedBox(height: 16),
-                              if (AppStyle.isBeta(context)) ...[
-                                DeviceSummaryCard(
-                                    summary: DevicePeriodSummary(visible),
-                                    week: week),
-                                const SizedBox(height: 16),
-                              ],
-                              if (latest != null)
-                                GlassCard(
-                                    semanticContainer: false,
-                                    child: Padding(
-                                        padding: EdgeInsets.all(22),
-                                        child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text('마지막 적재율'),
-                                              SizedBox(height: 8),
-                                              Text(latest.percentLabel,
-                                                  style: TextStyle(
-                                                      fontSize: 38,
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                      color: Theme.of(context)
-                                                          .colorScheme
-                                                          .primary)),
-                                              Text(time(latest.at)),
-                                              if (now.difference(latest.at) >
-                                                  Duration(minutes: 15))
-                                                Text(
-                                                    '갱신이 지연되고 있습니다. 지금 조회해 주세요.'),
-                                              if (latest.available == false)
-                                                Text('기기 사용 불가'),
-                                              if (latest.error != null)
-                                                Text(
-                                                    '${latest.error}${latest.errorCode == null ? '' : ' [${latest.errorCode}]'}'),
-                                            ]))),
-                              if (widget.monitor.history.historyRecovered)
-                                Text(
-                                    '일부 손상된 기록을 제외하고 표시했습니다. 원본은 복구용으로 보존했습니다.'),
-                              if (widget.monitor.storageFailed)
-                                Text(
-                                    '현재 조회 결과를 기기에 저장하지 못했습니다. 저장 공간을 확인해 주세요.'),
-                              SizedBox(height: 20),
-                              Text(
-                                  widget.monitor.history.cloudConnected
-                                      ? '앱이 열려 있을 때 10분마다 서버가 조회합니다. 최근 7일 서버 기록을 페이지별로 불러오며, 조회 공백과 미확인 구간은 점선으로 구분합니다.'
-                                      : '앱이 열려 있을 때 10분마다 조회합니다. 최근 7일 기록을 이 기기에 저장하며, 조회 공백과 미확인 구간은 점선으로 구분합니다.',
-                                  style: TextStyle(fontSize: 12, height: 1.6)),
-                              SizedBox(height: 16),
-                              if (widget.monitor.history.hasMore)
-                                AppButton.outlinedIcon(
-                                    onPressed: loadingMore ? null : loadOlder,
-                                    icon: const AppSymbol(Icons.history),
-                                    label: Text(loadingMore
-                                        ? '이전 서버 기록을 불러오는 중…'
-                                        : '이전 서버 기록 불러오기')),
-                              Text('조회 기록 ${visible.length}회',
-                                  style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800)),
-                              SizedBox(height: 12),
-                              for (final reading in visible.reversed)
-                                Padding(
-                                    padding: EdgeInsets.symmetric(vertical: 12),
-                                    child: Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Expanded(
+                            itemCount: 1 +
+                                (showEmptyHint ? 1 : filteredReadings.length),
+                            itemBuilder: (context, index) {
+                              if (index > 0) {
+                                if (showEmptyHint) {
+                                  return Text(visible.isEmpty
+                                      ? '조회 기록이 없습니다. 오른쪽 위 버튼으로 지금 확인할 수 있습니다.'
+                                      : '선택한 필터 조건에 해당하는 조회 기록이 없습니다.');
+                                }
+                                final reading = filteredReadings[
+                                    filteredReadings.length - index];
+                                return _buildReadingRow(reading);
+                              }
+                              return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(latest?.name ?? '배정된 기기',
+                                        style: TextStyle(
+                                            fontSize: 30,
+                                            fontWeight: FontWeight.w800)),
+                                    SizedBox(height: 10),
+                                    Text('페트병 수거기 · 10분마다 적재율 조회',
+                                        style: TextStyle(height: 1.6)),
+                                    SizedBox(height: 16),
+                                    if (widget.workCheckNotice != null) ...[
+                                      ValueListenableBuilder<String>(
+                                          valueListenable:
+                                              widget.workCheckNotice!,
+                                          builder: (context, message, _) =>
+                                              Semantics(
+                                                  liveRegion: true,
+                                                  child: GlassCard(
+                                                      child: Padding(
+                                                          padding:
+                                                              const EdgeInsets
+                                                                  .all(16),
+                                                          child: Text(message,
+                                                              style:
+                                                                  const TextStyle(
+                                                                      height:
+                                                                          1.6)))))),
+                                      const SizedBox(height: 16),
+                                    ],
+                                    if (AppStyle.isIos(context))
+                                      ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                              minHeight: 48),
+                                          child:
+                                              CupertinoSlidingSegmentedControl<
+                                                      bool>(
+                                                  groupValue: week,
+                                                  thumbColor:
+                                                      AppStyle.surfaceOf(
+                                                          context),
+                                                  children: const {
+                                                    false: Padding(
+                                                        padding: EdgeInsets
+                                                            .symmetric(
+                                                                horizontal: 16,
+                                                                vertical: 8),
+                                                        child: Text('오늘')),
+                                                    true: Padding(
+                                                        padding: EdgeInsets
+                                                            .symmetric(
+                                                                horizontal: 16,
+                                                                vertical: 8),
+                                                        child: Text('7일'))
+                                                  },
+                                                  onValueChanged: (value) {
+                                                    if (value != null) {
+                                                      setState(
+                                                          () => week = value);
+                                                    }
+                                                  }))
+                                    else
+                                      Row(children: [
+                                        AppChoiceChip(
+                                            label: Text('오늘'),
+                                            selected: !week,
+                                            onSelected: (_) =>
+                                                setState(() => week = false)),
+                                        SizedBox(width: 10),
+                                        AppChoiceChip(
+                                            label: Text('7일'),
+                                            selected: week,
+                                            onSelected: (_) =>
+                                                setState(() => week = true))
+                                      ]),
+                                    SizedBox(height: 18),
+                                    if (loading)
+                                      Center(child: AppActivityIndicator()),
+                                    if (error != null)
+                                      Padding(
+                                          padding:
+                                              const EdgeInsets.only(bottom: 12),
+                                          child: AppButton.plainIcon(
+                                              onPressed: load,
+                                              icon: const AppSymbol(
+                                                  Icons.refresh),
+                                              label: Text('$error 다시 불러오기'))),
+                                    GlassCard(
+                                        semanticContainer: false,
+                                        child: Padding(
+                                            padding: EdgeInsets.all(16),
+                                            child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  if (AppStyle.isBeta(
+                                                      context)) ...[
+                                                    Row(children: [
+                                                      AppIcon(AppIconKind.chart,
+                                                          size: 20),
+                                                      SizedBox(width: 6),
+                                                      Text('적재율 추이',
+                                                          style: TextStyle(
+                                                              color: AppStyle
+                                                                  .coralOf(
+                                                                      context),
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w800))
+                                                    ]),
+                                                    SizedBox(height: 10),
+                                                    Text(
+                                                        latest?.percentLabel ??
+                                                            '측정 전',
+                                                        style: TextStyle(
+                                                            fontSize: 38,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                            color:
+                                                                AppStyle.inkOf(
+                                                                    context))),
+                                                    Text(
+                                                        latest == null
+                                                            ? '조회 후 그래프가 표시됩니다.'
+                                                            : '마지막 조회 · ${time(latest.at)}',
+                                                        style: TextStyle(
+                                                            fontSize: 12,
+                                                            color: AppStyle
+                                                                .mutedOf(
+                                                                    context))),
+                                                    SizedBox(height: 12),
+                                                  ],
+                                                  DeviceHistoryChart(
+                                                      records: visible),
+                                                ]))),
+                                    SizedBox(height: 12),
+                                    Text(
+                                        widget.monitor.history.cloudConnected
+                                            ? '서버 공유 기록 · 같은 기기에 배정된 다른 클라이언트에서도 볼 수 있어요.'
+                                            : widget.monitor.history
+                                                        .cloudError !=
+                                                    null
+                                                ? '서버 연결을 확인하는 동안 이 기기에 저장된 기록을 표시합니다.'
+                                                : '이 기기의 기록 · 서버 연결은 근무를 마친 뒤 다시 로그인하면 활성화됩니다.',
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            height: 1.6,
+                                            color: AppStyle.mutedOf(context))),
+                                    if (widget.monitor.history.cloudError !=
+                                        null)
+                                      Text(
+                                          '서버 동기화 지연 · ${widget.monitor.history.cloudError}',
+                                          style: TextStyle(
+                                              fontSize: 12, height: 1.6)),
+                                    SizedBox(height: 16),
+                                    if (AppStyle.isBeta(context)) ...[
+                                      DeviceSummaryCard(
+                                          summary: DevicePeriodSummary(visible),
+                                          week: week),
+                                      const SizedBox(height: 16),
+                                    ],
+                                    if (latest != null)
+                                      GlassCard(
+                                          semanticContainer: false,
+                                          child: Padding(
+                                              padding: EdgeInsets.all(22),
                                               child: Column(
                                                   crossAxisAlignment:
                                                       CrossAxisAlignment.start,
                                                   children: [
-                                                Text(time(reading.at)),
-                                                Text(
-                                                    (reading.error == null
-                                                            ? null
-                                                            : '${reading.error}${reading.errorCode == null ? '' : ' [${reading.errorCode}]'}') ??
-                                                        (reading.current ==
-                                                                    null ||
-                                                                reading.capacity ==
-                                                                    null
-                                                            ? '용량 정보 없음'
-                                                            : '${reading.current} / ${reading.capacity}'),
-                                                    style:
-                                                        TextStyle(fontSize: 12))
-                                              ])),
-                                          Text(reading.percentLabel,
-                                              style: TextStyle(
-                                                  fontSize: 18,
-                                                  fontWeight: FontWeight.w800)),
-                                        ])),
-                              if (!loading && visible.isEmpty)
-                                Text('조회 기록이 없습니다. 오른쪽 위 버튼으로 지금 확인할 수 있습니다.'),
-                            ])))));
+                                                    Text('마지막 적재율'),
+                                                    SizedBox(height: 8),
+                                                    Text(latest.percentLabel,
+                                                        style: TextStyle(
+                                                            fontSize: 38,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                            color: Theme.of(
+                                                                    context)
+                                                                .colorScheme
+                                                                .primary)),
+                                                    Text(time(latest.at)),
+                                                    if (now.difference(
+                                                            latest.at) >
+                                                        Duration(minutes: 15))
+                                                      Text(
+                                                          '갱신이 지연되고 있습니다. 지금 조회해 주세요.'),
+                                                    if (latest.available ==
+                                                        false)
+                                                      Text('기기 사용 불가'),
+                                                    if (latest.error != null)
+                                                      Text(
+                                                          '${latest.error}${latest.errorCode == null ? '' : ' [${latest.errorCode}]'}'),
+                                                  ]))),
+                                    if (widget.monitor.history.historyRecovered)
+                                      Text(
+                                          '일부 손상된 기록을 제외하고 표시했습니다. 원본은 복구용으로 보존했습니다.'),
+                                    if (widget.monitor.storageFailed)
+                                      Text(
+                                          '현재 조회 결과를 기기에 저장하지 못했습니다. 저장 공간을 확인해 주세요.'),
+                                    SizedBox(height: 20),
+                                    Text(
+                                        widget.monitor.history.cloudConnected
+                                            ? '앱이 열려 있을 때 10분마다 서버가 조회합니다. 최근 7일 서버 기록을 페이지별로 불러오며, 조회 공백과 미확인 구간은 점선으로 구분합니다.'
+                                            : '앱이 열려 있을 때 10분마다 조회합니다. 최근 7일 기록을 이 기기에 저장하며, 조회 공백과 미확인 구간은 점선으로 구분합니다.',
+                                        style: TextStyle(
+                                            fontSize: 12, height: 1.6)),
+                                    SizedBox(height: 16),
+                                    if (widget.monitor.history.hasMore)
+                                      Padding(
+                                          padding:
+                                              const EdgeInsets.only(bottom: 12),
+                                          child: AppButton.outlinedIcon(
+                                              onPressed:
+                                                  loadingMore ? null : loadOlder,
+                                              icon:
+                                                  const AppSymbol(Icons.history),
+                                              label: Text(loadingMore
+                                                  ? '이전 서버 기록을 불러오는 중…'
+                                                  : '이전 서버 기록 불러오기'))),
+                                    Text(
+                                        listFilter == 'all'
+                                            ? '조회 기록 ${visible.length}회'
+                                            : '조회 기록 ${filteredReadings.length} / ${visible.length}회',
+                                        style: TextStyle(
+                                            fontSize: 20,
+                                            fontWeight: FontWeight.w800)),
+                                    if (visible.isNotEmpty) ...[
+                                      const SizedBox(height: 10),
+                                      Wrap(
+                                          spacing: 8,
+                                          runSpacing: 6,
+                                          children: [
+                                            for (final opt in const [
+                                              ('all', '전체'),
+                                              ('high', '80% 이상'),
+                                              ('issue', '오류·사용불가'),
+                                            ])
+                                              AppChoiceChip(
+                                                  label: Text(opt.$2),
+                                                  selected:
+                                                      listFilter == opt.$1,
+                                                  onSelected: (_) => setState(
+                                                      () => listFilter =
+                                                          opt.$1)),
+                                          ]),
+                                    ],
+                                    SizedBox(height: 12),
+                                  ]);
+                            })))),
+    );
   }
 }

@@ -102,6 +102,29 @@ function createFeatures({blob,read,write,postPath,publicPost,fail,now,adminIds=[
   const pinnedIds=new Set(pinned.map(n=>n.id));
   return [...pinned,...decorated.filter(p=>!pinnedIds.has(p.id))];
  }
+ async function buildAdminPosts(posts,s){
+  if(!posts.length)return [];
+  const [pinsList,hiddenSet,revMap]=await Promise.all([
+   blob.list({prefix:'community/pins/',limit:100}),
+   listSet('community/hidden/'),
+   latestRevisions('posts'),
+  ]);
+  const pinnedSet=pinsList.hasMore?null:new Set(pinsList.blobs.map(b=>b.pathname));
+  const decorated=[];
+  for(let i=0;i<posts.length;i+=10){
+   const batch=await Promise.all(posts.slice(i,i+10).map(async p=>{
+    const hiddenPath=marker('hidden',p.id),pinPath=marker('pins',p.id);
+    const [updated,pinned,hidden]=await Promise.all([
+     revised('posts',p,'',revMap),
+     pinnedSet?Promise.resolve(pinnedSet.has(pinPath)):read(pinPath).then(Boolean),
+     hiddenSet?Promise.resolve(hiddenSet.has(hiddenPath)):read(hiddenPath).then(Boolean),
+    ]);
+    return {...publicPost(updated,s.userId),pinned,hidden};
+   }));
+   decorated.push(...batch);
+  }
+  return decorated;
+ }
  async function notices(s){return buildList([],s,{includeNotices:true});}
  async function reactions(id,s){
   const r=await blob.list({prefix:prefix(id)+'likes/',limit:1000});
@@ -149,11 +172,18 @@ function createFeatures({blob,read,write,postPath,publicPost,fail,now,adminIds=[
    return {status:200,data:await reactions(b.id,s)};
   }
   if(b.action==='comment_create'){
-   await visible(b.id,s);const leaf=postPath(b.commentId).split('/').pop(),path=prefix(b.id)+'comments/'+leaf;
+   const leaf=postPath(b.commentId).split('/').pop(),path=prefix(b.id)+'comments/'+leaf;
+   await visible(b.id,s);
    const prior=await read(path);if(prior){if(prior.ownerId!==s.userId)fail(409,'댓글 번호가 중복되었습니다.');return {status:200,data:{saved:true}};}
    if(Math.abs(now()-Number(b.commentId.slice(0,13)))>600000||typeof b.body!=='string'||!b.body.trim()||b.body.trim().length>500)fail(400,'댓글은 500자 이내로 입력하고 기기 시간을 확인해 주세요.');
-   await once(path,{id:b.commentId,body:b.body.trim(),ownerId:s.userId,author:s.name,createdAt:now()});
-   const stored=await read(path);if(stored.ownerId!==s.userId)fail(409,'댓글 번호가 중복되었습니다.');
+   try {
+    await write(path,{id:b.commentId,body:b.body.trim(),ownerId:s.userId,author:s.name,createdAt:now()});
+   }catch(e){
+    const stored=await read(path);
+    if(!stored)throw e;
+    if(stored.ownerId!==s.userId)fail(409,'댓글 번호가 중복되었습니다.');
+    return {status:200,data:{saved:true}};
+   }
    return {status:201,data:{saved:true}};
   }
   if(b.action==='comment_delete'){
@@ -185,6 +215,6 @@ function createFeatures({blob,read,write,postPath,publicPost,fail,now,adminIds=[
   }
   return null;
  }
- return {handle,decorate,buildList,notices,admin};
+ return {handle,decorate,buildList,buildAdminPosts,notices,admin};
 }
 module.exports={createFeatures,validateImage};

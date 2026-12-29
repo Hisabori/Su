@@ -19,6 +19,8 @@ const publicPost=(post,userId)=>({id:post.id,title:post.title,body:post.body,aut
  updatedAt:post.updatedAt??null,hasImage:!!post.image,createdAt:post.createdAt,mine:post.ownerId===userId});
 function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[],requestLog}){
  const logs=requestLog||createRequestLog({now});
+ const inflightValidations=new Map();
+ const adminServices=new Map();
  async function read(path){
   const result=await blob.get(path,{access:'private',useCache:false});
   if(!result||result.statusCode!==200)return null;
@@ -60,7 +62,13 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[],requestLog
   if(!session)fail(401,'서버 기기 연결 정보가 없습니다. 근무를 마친 뒤 다시 로그인해 주세요.',collectorOnly?'DVC-001':undefined);
   if(session.tokenHash!==sha(match[1]))fail(401,'로그인 계정의 연결 정보가 일치하지 않습니다. 근무를 마친 뒤 다시 로그인해 주세요.',collectorOnly?'DVC-004':undefined);
   if(!collectorOnly&&session.expiresAt<=now())fail(401,'커뮤니티 로그인이 만료되었습니다. 다시 로그인해 주세요.');
-  const verified=await upstream('/api/user/validate_token',{token:match[1]},match[1],true,silentOk);
+  const vKey=`${session.tokenHash}:${silentOk?1:0}`;
+  let pending=inflightValidations.get(vKey);
+  if(!pending){
+   pending=upstream('/api/user/validate_token',{token:match[1]},match[1],true,silentOk).finally(()=>inflightValidations.delete(vKey));
+   inflightValidations.set(vKey,pending);
+  }
+  const verified=await pending;
   if(verified.status!==200||Number(verified.data.ret)!==1)fail(401,'서버 로그인이 만료되었거나 해제되었습니다. 근무를 마친 뒤 다시 로그인해 주세요.',collectorOnly?'DVC-005':undefined);
   return {...session,path};
  }
@@ -96,15 +104,25 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[],requestLog
     try{return {status:200,data:await maintenance.set(body.active,session.userId)};}
     catch(error){if(error.code==='MAINTENANCE_OPERATOR_OVERRIDE')fail(409,error.message);throw error;}
    }
-   if(body.action==='pwa_admin_access')return createAccess({blob,fetcher,now,adminIds:[session.userId]}).handle({action:'list',cursor:body.cursor},headers);
-   const moderation=createFeatures({blob,read,write,postPath,publicPost,fail,now,adminIds:[session.userId]});
+   let scoped=adminServices.get(session.userId);
+   if(!scoped){
+    if(adminServices.size>=16)adminServices.delete(adminServices.keys().next().value);
+    scoped={
+     access:createAccess({blob,fetcher,now,adminIds:[session.userId]}),
+     moderation:createFeatures({blob,read,write,postPath,publicPost,fail,now,adminIds:[session.userId]}),
+    };
+    adminServices.set(session.userId,scoped);
+   }
+   if(body.action==='pwa_admin_access')return scoped.access.handle({action:'list',cursor:body.cursor},headers);
+   const moderation=scoped.moderation;
    if(body.action==='pwa_admin_posts'){
     if(body.cursor!=null&&(typeof body.cursor!=='string'||body.cursor.length>2048))fail(400,'목록 위치를 확인해 주세요.');
     const page=await blob.list({prefix:'community/posts/',limit:20,...(body.cursor?{cursor:body.cursor}:{})});
     const values=[];
     for(let i=0;i<page.blobs.length;i+=10)values.push(...await Promise.all(page.blobs.slice(i,i+10).map(item=>read(item.pathname))));
     const posts=values.filter(Boolean);
-    return {status:200,data:{posts:posts.map(p=>publicPost(p,session.userId)),cursor:page.hasMore?page.cursor:null}};
+    const decorated=await moderation.buildAdminPosts(posts,session);
+    return {status:200,data:{posts:decorated,cursor:page.hasMore?page.cursor:null}};
    }
    const actions={pwa_admin_reports:'reports',pwa_admin_resolve:'report_resolve',pwa_admin_hide:'hide',pwa_admin_pin:'pin'};
    if(actions[body.action])return moderation.handle({...body,action:actions[body.action]},session);
@@ -124,11 +142,12 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[],requestLog
   }
   if(body.action==='create'){
    const path=postPath(body.id);
+   if(typeof body.title!=='string'||!body.title.trim()||body.title.trim().length>80||typeof body.body!=='string'||!body.body.trim()||body.body.trim().length>2000)fail(400,'제목은 80자, 내용은 2,000자 이내로 입력해 주세요.');
+   const validatedImage=validateImage(body.image,fail);
    const prior=await read(path);
    if(prior){if(prior.ownerId!==session.userId)fail(409,'글 번호가 중복되었습니다. 다시 시도해 주세요.');return {status:200,data:{post:publicPost(prior,session.userId)}};}
    if(Math.abs(now()-Number(body.id.slice(0,13)))>10*60*1000)fail(400,'기기 시간을 확인한 뒤 글쓰기를 다시 열어 주세요.');
-   if(typeof body.title!=='string'||!body.title.trim()||body.title.trim().length>80||typeof body.body!=='string'||!body.body.trim()||body.body.trim().length>2000)fail(400,'제목은 80자, 내용은 2,000자 이내로 입력해 주세요.');
-   const post={id:body.id,title:body.title.trim(),body:body.body.trim(),author:session.name,ownerId:session.userId,createdAt:now(),image:validateImage(body.image,fail)};
+   const post={id:body.id,title:body.title.trim(),body:body.body.trim(),author:session.name,ownerId:session.userId,createdAt:now(),image:validatedImage};
    try {await write(path,post);}catch(error){const existing=await read(path);if(!existing||existing.ownerId!==session.userId)throw error;return {status:200,data:{post:publicPost(existing,session.userId)}};}
    return {status:201,data:{post:publicPost(post,session.userId)}};
   }
