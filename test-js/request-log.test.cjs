@@ -97,7 +97,81 @@ test('request log coalesces interleaved identical requests within 30s and tracks
  assert.equal(rows[0].route, '/api/maintenance');
  assert.equal(rows[0].count, 2);
  assert.equal(rows[0].duration_ms, 95);
+ assert.equal(rows[0].min_duration_ms, 25);
+ assert.equal(rows[0].avg_duration_ms, 60);
  assert.equal(rows[0].max_duration_ms, 95);
+ assert.equal(rows[0].first_at !== rows[0].at, true);
  assert.equal(log.summary().total, 3);
  assert.equal(log.summary().buffered, 2);
+});
+
+test('request log computes status buckets, P95, top errors, and filters by action/error/slow/trace while sanitizing client/auth enums', () => {
+ let clock = 1700000000000;
+ const log = createRequestLog({ now: () => (clock += 2000) });
+
+ log.record({
+  method: 'POST',
+  route: '/api/community',
+  action: 'list',
+  status: 200,
+  durationMs: 40,
+  client: 'ios',
+  authMode: 'member',
+  trace: 'aaaa1111bbbb2222cccc3333dddd4444',
+ });
+ log.record({
+  method: 'POST',
+  route: '/api/community',
+  action: 'device_sample',
+  status: 503,
+  durationMs: 2500,
+  errorCode: 'DVC-202',
+  client: 'Mozilla/5.0 raw-ua-must-drop',
+  authMode: 'Bearer secret-must-drop',
+  trace: 'ffff9999eeee8888dddd7777cccc6666',
+ });
+ log.record({
+  method: 'GET',
+  route: '/api/bus',
+  action: 'stops',
+  status: 503,
+  durationMs: 120,
+  errorCode: 'BUS-KEY-UNREGISTERED',
+ });
+ log.record({
+  method: 'POST',
+  route: '/api/access',
+  action: 'open',
+  status: null,
+  durationMs: 3100,
+  errorCode: 'ACC-203',
+ });
+
+ assert.equal(log.list({ slowOnly: true }).length, 2);
+ assert.equal(log.list({ action: 'device_sample' }).length, 1);
+ assert.equal(log.list({ errorCode: 'dvc-202' }).length, 1);
+ assert.equal(log.list({ trace: 'aaaa1111' }).length, 1);
+
+ const memberRow = log.list({ trace: 'aaaa1111' })[0];
+ assert.equal(memberRow.client, 'ios');
+ assert.equal(memberRow.auth_mode, 'member');
+
+ const sanitizedRow = log.list({ action: 'device_sample' })[0];
+ assert.equal(sanitizedRow.client, null);
+ assert.equal(sanitizedRow.auth_mode, null);
+
+ const s = log.summary();
+ assert.deepEqual(s.status_buckets, {
+  ok_2xx: 1,
+  redirect_3xx: 0,
+  client_4xx: 0,
+  server_5xx: 2,
+  network_err: 1,
+ });
+ assert.equal(s.min_duration_ms, 40);
+ assert.equal(s.max_duration_ms, 3100);
+ assert.equal(s.p95_duration_ms, 3100);
+ assert.equal(s.top_errors.length, 3);
+ assert.equal(s.by_route['/api/community'].max_duration_ms, 2500);
+ assert.equal(s.by_route['/api/community'].slow, 1);
 });

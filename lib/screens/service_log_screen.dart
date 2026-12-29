@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -34,6 +35,7 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
   String selectedLevel = '';
   String query = '';
   bool checkingHealth = false;
+  bool showDetailedStats = false;
   Map<String, dynamic>? healthReport;
 
   @override
@@ -196,19 +198,182 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
   }
 
   Future<void> copySingleEntry(ServiceLogEntry entry) async {
-    final timing = entry.durationMs == null
-        ? ''
-        : (entry.maxDurationMs != null && entry.maxDurationMs! > entry.durationMs!
-            ? ' · ${entry.durationMs}ms (최대 ${entry.maxDurationMs}ms)'
-            : ' · ${entry.durationMs}ms');
-    final text = '[${_formatTime(entry.at)}] ${entry.code} (${ServiceLog.levels[entry.level] ?? entry.level})'
-        '${entry.count > 1 ? ' x${entry.count}' : ''}$timing\n${entry.message}';
+    final text =
+        ServiceLog.formatEntryDetail(entry, formatTime: _formatTime);
     await Clipboard.setData(ClipboardData(text: text));
     if (mounted) {
       AppNotice.of(context).showSnackBar(
-        const SnackBar(content: Text('선택한 로그 항목을 복사했습니다.')),
+        const SnackBar(content: Text('선택한 로그 상세 항목을 복사했습니다.')),
       );
     }
+  }
+
+  Future<void> copySingleEntryJson(ServiceLogEntry entry) async {
+    final payload =
+        const JsonEncoder.withIndent('  ').convert(entry.toJson());
+    await Clipboard.setData(ClipboardData(text: payload));
+    if (mounted) {
+      AppNotice.of(context).showSnackBar(
+        const SnackBar(content: Text('선택한 로그 JSON을 복사했습니다.')),
+      );
+    }
+  }
+
+  Widget _detailRow(BuildContext context, String label, String value) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 92,
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppStyle.mutedOf(context),
+                ),
+              ),
+            ),
+            Expanded(
+              child: SelectableText(
+                value,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.45,
+                  color: AppStyle.inkOf(context),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Future<void> _showEntryDetailSheet(
+      BuildContext context, ServiceLogEntry entry) async {
+    final info = ServiceLog.describeEntry(entry);
+    final levelLabel = ServiceLog.levels[entry.level] ?? entry.level;
+    final categoryLabel =
+        ServiceLog.categories[entry.category] ?? entry.category;
+    final hasWindow = entry.count > 1 &&
+        entry.firstAt != null &&
+        entry.firstAt != entry.at;
+    final timeSummary = hasWindow
+        ? '최초 ${_formatTime(entry.firstAt!)} → 최근 ${_formatTime(entry.at)} (${entry.count}회 병합)'
+        : '${_formatTime(entry.at)}${entry.count > 1 ? ' (${entry.count}회)' : ''}';
+    String? latencySummary;
+    if (entry.durationMs != null) {
+      if (entry.count > 1 &&
+          entry.minDurationMs != null &&
+          entry.maxDurationMs != null) {
+        latencySummary =
+            '최근 ${entry.durationMs}ms · 최소 ${entry.minDurationMs}ms · 평균 ${entry.avgDurationMs ?? entry.durationMs}ms · 최대 ${entry.maxDurationMs}ms';
+      } else if (entry.maxDurationMs != null &&
+          entry.maxDurationMs! > entry.durationMs!) {
+        latencySummary =
+            '최근 ${entry.durationMs}ms · 최대 ${entry.maxDurationMs}ms';
+      } else {
+        latencySummary = '${entry.durationMs}ms';
+      }
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppStyle.surfaceOf(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    _levelIcon(entry.level),
+                    size: 20,
+                    color: _levelColor(sheet, entry.level),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '로그 상세 분석',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppStyle.inkOf(sheet),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '상세 닫기',
+                    onPressed: () => Navigator.pop(sheet),
+                    icon: const AppSymbol(Icons.close),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  _pill(sheet, levelLabel, _levelColor(sheet, entry.level)),
+                  _pill(sheet, categoryLabel, AppStyle.blueOf(sheet)),
+                  if (entry.statusCode != null)
+                    _pill(sheet, 'HTTP ${entry.statusCode}',
+                        _levelColor(sheet, entry.level)),
+                  if ((entry.peakDurationMs ?? 0) >=
+                      ServiceLog.slowThresholdMs)
+                    _pill(sheet, '지연 요청', const Color(0xFFD97706)),
+                ],
+              ),
+              const SizedBox(height: 14),
+              _detailRow(sheet, '이벤트 코드', entry.code),
+              _detailRow(sheet, '메시지', entry.message),
+              _detailRow(sheet, '발생 시각', timeSummary),
+              if (entry.method != null || entry.target != null)
+                _detailRow(sheet, '요청 경로',
+                    '${entry.method ?? '-'} ${entry.target ?? '-'}'),
+              if (entry.outcome != null)
+                _detailRow(sheet, '처리 결과', entry.outcome!),
+              if (latencySummary != null)
+                _detailRow(sheet, '응답 시간', latencySummary),
+              const Divider(height: 24),
+              _detailRow(sheet, '원인 분석', info.cause),
+              _detailRow(sheet, '권장 조치', info.guidance),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                children: [
+                  AppButton.outlinedIcon(
+                    onPressed: () {
+                      Navigator.pop(sheet);
+                      copySingleEntry(entry);
+                    },
+                    icon: const AppSymbol(Icons.subject_outlined, size: 18),
+                    label: const Text('상세 텍스트 복사'),
+                  ),
+                  AppButton.plainIcon(
+                    onPressed: () {
+                      Navigator.pop(sheet);
+                      copySingleEntryJson(entry);
+                    },
+                    icon: const AppSymbol(Icons.data_object, size: 18),
+                    label: const Text('JSON 복사'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> clearLogs() async {
@@ -285,85 +450,121 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
     final isSlow = peak != null && peak >= ServiceLog.slowThresholdMs;
     final timingText = entry.durationMs == null
         ? ''
-        : (entry.maxDurationMs != null &&
-                entry.maxDurationMs! > entry.durationMs!
-            ? ' · ${entry.durationMs}ms (최대 ${entry.maxDurationMs}ms)'
-            : ' · ${entry.durationMs}ms');
+        : (entry.count > 1 &&
+                entry.minDurationMs != null &&
+                entry.maxDurationMs != null &&
+                entry.maxDurationMs! > entry.minDurationMs!
+            ? ' · ${entry.durationMs}ms (${entry.minDurationMs}~${entry.maxDurationMs}ms)'
+            : entry.maxDurationMs != null &&
+                    entry.maxDurationMs! > entry.durationMs!
+                ? ' · ${entry.durationMs}ms (최대 ${entry.maxDurationMs}ms)'
+                : ' · ${entry.durationMs}ms');
+    final spanText = entry.count > 1 &&
+            entry.firstAt != null &&
+            entry.firstAt != entry.at
+        ? '${_formatTime(entry.firstAt!)} ~ ${_formatTime(entry.at)}'
+        : _formatTime(entry.at);
 
     return GlassCard(
       semanticContainer: false,
       margin: const EdgeInsets.only(bottom: 10),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  _levelIcon(entry.level),
-                  size: 18,
-                  color: _levelColor(context, entry.level),
-                ),
-                const SizedBox(width: 8),
-                _pill(
-                  context,
-                  ServiceLog.categories[entry.category] ?? entry.category,
-                  _levelColor(context, entry.level),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    entry.code,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => _showEntryDetailSheet(context, entry),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    _levelIcon(entry.level),
+                    size: 18,
+                    color: _levelColor(context, entry.level),
+                  ),
+                  const SizedBox(width: 8),
+                  _pill(
+                    context,
+                    ServiceLog.categories[entry.category] ?? entry.category,
+                    _levelColor(context, entry.level),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      entry.code,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppStyle.mutedOf(context),
+                      ),
+                    ),
+                  ),
+                  if (entry.statusCode != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: _pill(
+                          context,
+                          '${entry.statusCode}',
+                          _levelColor(context, entry.level)),
+                    ),
+                  if (isSlow)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child:
+                          _pill(context, '지연', const Color(0xFFD97706)),
+                    ),
+                  if (entry.count > 1)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: _pill(context, '${entry.count}회',
+                          AppStyle.blueOf(context)),
+                    ),
+                  IconButton(
+                    tooltip: '로그 항목 복사',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => copySingleEntry(entry),
+                    icon: Icon(
+                      Icons.content_copy_outlined,
+                      size: 16,
                       color: AppStyle.mutedOf(context),
                     ),
                   ),
-                ),
-                if (isSlow)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child:
-                        _pill(context, '지연', const Color(0xFFD97706)),
-                  ),
-                if (entry.count > 1)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: _pill(
-                        context, '${entry.count}회', AppStyle.blueOf(context)),
-                  ),
-                IconButton(
-                  tooltip: '로그 항목 복사',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => copySingleEntry(entry),
-                  icon: Icon(
-                    Icons.content_copy_outlined,
-                    size: 16,
-                    color: AppStyle.mutedOf(context),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              entry.message,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w700,
-                color: AppStyle.inkOf(context),
+                ],
               ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              '${_formatTime(entry.at)}$timingText',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppStyle.mutedOf(context),
+              const SizedBox(height: 8),
+              Text(
+                entry.message,
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppStyle.inkOf(context),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '$spanText$timingText',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppStyle.mutedOf(context),
+                      ),
+                    ),
+                  ),
+                  Text(
+                    '상세 ›',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppStyle.blueOf(context),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -401,13 +602,20 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
                   final all = ServiceLog.entries.reversed.toList();
                   final stats = ServiceLog.computeSummary();
                   final counts = stats['counts'] as Map<String, int>;
+                  final byCategory =
+                      stats['by_category'] as Map<String, Map<String, int>>;
                   final reqStats =
                       stats['request_summary'] as Map<String, dynamic>;
+                  final statusBuckets =
+                      reqStats['status_buckets'] as Map<String, int>;
+                  final byTarget = reqStats['by_target']
+                      as Map<String, Map<String, dynamic>>;
                   final infoCount = counts['info'] ?? 0;
                   final warnCount = counts['warning'] ?? 0;
                   final errorCount = counts['error'] ?? 0;
                   final requestCount = reqStats['total'] as int;
                   final avgMs = reqStats['avg_duration_ms'] as int?;
+                  final p95Ms = reqStats['p95_duration_ms'] as int?;
                   final maxMs = reqStats['max_duration_ms'] as int?;
                   final slowCount = reqStats['slow'] as int;
 
@@ -520,11 +728,101 @@ class _ServiceLogScreenState extends State<ServiceLogScreen> {
                                               : '서버 요청 $requestCount건 · 평균 ${avgMs}ms'
                                                   '${maxMs != null && maxMs > avgMs ? ' · 최대 ${maxMs}ms' : ''}',
                                           AppStyle.blueOf(context)),
+                                      if (p95Ms != null && requestCount > 1)
+                                        _pill(context, 'P95 ${p95Ms}ms',
+                                            AppStyle.blueOf(context)),
                                       if (slowCount > 0)
                                         _pill(context, '지연 $slowCount건',
                                             const Color(0xFFD97706)),
                                     ],
                                   ),
+                                  if (all.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: AppButton.plainIcon(
+                                        onPressed: () => setState(() =>
+                                            showDetailedStats =
+                                                !showDetailedStats),
+                                        icon: AppSymbol(
+                                          showDetailedStats
+                                              ? Icons.expand_less
+                                              : Icons.analytics_outlined,
+                                          size: 18,
+                                        ),
+                                        label: Text(showDetailedStats
+                                            ? '상세 통계 접기'
+                                            : '상세 통계 · 대상별 분석 보기'),
+                                      ),
+                                    ),
+                                    if (showDetailedStats) ...[
+                                      const Divider(height: 16),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 6,
+                                        children: [
+                                          for (final cat
+                                              in ServiceLog.categories.entries)
+                                            if ((byCategory[cat.key]?['count'] ??
+                                                    0) >
+                                                0)
+                                              _pill(
+                                                context,
+                                                '${cat.value} ${byCategory[cat.key]!['count']}건'
+                                                '${(byCategory[cat.key]!['errors'] ?? 0) > 0 ? ' (오류 ${byCategory[cat.key]!['errors']})' : ''}',
+                                                (byCategory[cat.key]![
+                                                                'errors'] ??
+                                                            0) >
+                                                        0
+                                                    ? AppStyle.coralOf(context)
+                                                    : AppStyle.blueOf(context),
+                                              ),
+                                        ],
+                                      ),
+                                      if (requestCount > 0) ...[
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          'HTTP 상태 분포: 2xx ${statusBuckets['ok_2xx']}건 · 4xx ${statusBuckets['client_4xx']}건 · 5xx ${statusBuckets['server_5xx']}건 · 연결실패 ${statusBuckets['network_err']}건',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: AppStyle.mutedOf(context),
+                                          ),
+                                        ),
+                                      ],
+                                      if (byTarget.isNotEmpty) ...[
+                                        const SizedBox(height: 8),
+                                        for (final tgt
+                                            in byTarget.entries.take(6))
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 3),
+                                            child: Row(
+                                              children: [
+                                                Expanded(
+                                                  child: Text(
+                                                    tgt.key,
+                                                    style: const TextStyle(
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.w700),
+                                                  ),
+                                                ),
+                                                Text(
+                                                  '${tgt.value['count']}건'
+                                                  '${(tgt.value['errors'] as int) > 0 ? ' · 오류 ${tgt.value['errors']}' : ''}'
+                                                  '${tgt.value['avg_duration_ms'] != null ? ' · 평균 ${tgt.value['avg_duration_ms']}ms (최대 ${tgt.value['max_duration_ms']}ms)' : ''}',
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    color: AppStyle.mutedOf(
+                                                        context),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                      ],
+                                    ],
+                                  ],
                                   const SizedBox(height: 16),
                                   AppButton.filledIcon(
                                     onPressed:

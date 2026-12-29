@@ -19,5 +19,11 @@ void main() {
     expect(find.text('수거기 배정 없음'), findsNothing);
     expect(find.text('접속 기록 재시도'), findsOneWidget);
     expect(DiagnosticLog.recent.length, 2);
+
+    await tester.tap(find.text('접속 기록 재시도'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('ACCESS-201'), findsWidgets);
+    await tester.tap(find.text('닫기'));
+    await tester.pumpAndSettle();
   });
 }

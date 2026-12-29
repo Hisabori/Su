@@ -97,7 +97,21 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[],requestLog
    if(body.action==='pwa_admin_requests'){
     const limit=body.limit==null?100:Number(body.limit);
     if(!Number.isInteger(limit)||limit<1||limit>200)fail(400,'조회 개수를 확인해 주세요.');
-    return {status:200,data:{records:logs.list({limit,level:body.level,route:body.route}),summary:logs.summary()}};
+    return {
+     status:200,
+     data:{
+      records:logs.list({
+       limit,
+       level:body.level,
+       route:body.route,
+       action:body.filterAction,
+       errorCode:body.errorCode,
+       slowOnly:body.slowOnly===true,
+       trace:body.filterTrace,
+      }),
+      summary:logs.summary(),
+     },
+    };
    }
    if(body.action==='pwa_admin_maintenance'){
     if(typeof body.active!=='boolean')fail(400,'점검 상태를 확인해 주세요.');
@@ -163,6 +177,9 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[],requestLog
  return async function handle(body,headers={}){
   const started=now();
   const action=body&&typeof body==='object'&&!Array.isArray(body)&&typeof body.action==='string'&&/^[a-z0-9_]{1,48}$/.test(body.action)?body.action:null;
+  const rawClient=body&&typeof body==='object'&&typeof body.client==='string'?body.client:null;
+  const safeClient=['web','ios','android','desktop','cli'].includes(rawClient)?rawClient:null;
+  const authMode=action==='login'?'public':action&&action.startsWith('pwa_admin_')?'admin':headers&&headers.authorization?'member':'anonymous';
   const rawTrace=(headers&&headers['x-diagnostic-trace'])||(body&&typeof body==='object'?body.trace:null)||'';
   const trace=/^[a-f0-9]{32}$/.test(rawTrace)?rawTrace:null;
   try{
@@ -170,13 +187,13 @@ function createCommunity({blob,fetcher=fetch,now=Date.now,adminIds=[],requestLog
    if(!(action==='pwa_admin_requests'&&reply.status===200)){
     const loginRejected=action==='login'&&Number(reply.data?.ret)!==1;
     const errorCode=reply.data?.community_session_error_code||(reply.status>=400?reply.data?.error_code:null)||(loginRejected&&Number.isInteger(Number(reply.data?.ret))?`LOGIN_RET_${Number(reply.data.ret)}`:null);
-    logs.record({method:'POST',route:'/api/community',action,status:reply.status,durationMs:now()-started,errorCode,level:loginRejected?'warning':null,trace});
+    logs.record({method:'POST',route:'/api/community',action,status:reply.status,durationMs:now()-started,errorCode,level:loginRejected?'warning':null,trace,client:safeClient,authMode});
    }
    return reply;
   }catch(error){
    const status=error instanceof CommunityError?error.status:503;
    const errorCode=error instanceof CommunityError&&error.errorCode?error.errorCode:`HTTP_${status}`;
-   logs.record({method:'POST',route:'/api/community',action,status,durationMs:now()-started,errorCode,trace});
+   logs.record({method:'POST',route:'/api/community',action,status,durationMs:now()-started,errorCode,trace,client:safeClient,authMode});
    throw error;
   }
  };

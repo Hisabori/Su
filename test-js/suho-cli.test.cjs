@@ -231,3 +231,78 @@ test('suho admin overview runs parallel queries inside one ephemeral session', a
  assert.equal(res.data.recentAccessCount, 1);
  assert.ok(out.join('\n').includes('미처리 신고: 1건'));
 });
+
+test('suho logs forwards detailed filters (--slow, --action, --error, --trace) and prints status buckets and P95', async () => {
+ let receivedPayload = null;
+ const fetcher = async (_url, options) => {
+  const body = JSON.parse(options.body);
+  if (body.action === 'login') {
+   return Response.json({
+    ret: 1,
+    pwa_admin: true,
+    access_token: 'ephemeral-jwt',
+    community_session: 'c'.repeat(64),
+   });
+  }
+  if (body.action === 'pwa_admin_requests') {
+   receivedPayload = body;
+   return Response.json({
+    summary: {
+     total: 20,
+     buffered: 2,
+     errors: 2,
+     warnings: 1,
+     slow_requests: 1,
+     min_duration_ms: 12,
+     avg_duration_ms: 180,
+     p95_duration_ms: 2450,
+     max_duration_ms: 2450,
+     status_buckets: { ok_2xx: 17, redirect_3xx: 0, client_4xx: 1, server_5xx: 2, network_err: 0 },
+     top_errors: [{ code: 'DVC-202', count: 2 }],
+     by_route: { '/api/community': { count: 20, errors: 2, slow: 1, avg_duration_ms: 180, max_duration_ms: 2450 } },
+    },
+    records: [
+     {
+      at: '2026-12-29T02:00:00.000Z',
+      first_at: '2026-12-29T01:59:40.000Z',
+      method: 'POST',
+      route: '/api/community',
+      action: 'device_sample',
+      status: 503,
+      duration_ms: 2450,
+      min_duration_ms: 2100,
+      max_duration_ms: 2450,
+      count: 2,
+      slow: true,
+      level: 'error',
+      error_code: 'DVC-202',
+      auth_mode: 'member',
+      client: 'ios',
+      trace: 'abcd1234abcd1234abcd1234abcd1234',
+     },
+    ],
+   });
+  }
+  return Response.json({ loggedOut: true });
+ };
+
+ const lines = [];
+ const res = await runCli(
+  ['logs', '--slow', '--action=device_sample', '--error=DVC-202', '--trace=abcd1234'],
+  {
+   fetcher,
+   env: { SUHO_ADMIN_PASSWORD: 'admin-secret-password' },
+   stdout: l => lines.push(l),
+  }
+ );
+ assert.equal(res.exitCode, 0);
+ assert.equal(receivedPayload.slowOnly, true);
+ assert.equal(receivedPayload.filterAction, 'device_sample');
+ assert.equal(receivedPayload.errorCode, 'DVC-202');
+ assert.equal(receivedPayload.filterTrace, 'abcd1234');
+ const text = lines.join('\n');
+ assert.ok(text.includes('P95 2450ms'));
+ assert.ok(text.includes('HTTP 분포: 2xx 17건'));
+ assert.ok(text.includes('주요 오류 코드: DVC-202(2건)'));
+ assert.ok(text.includes('2450ms(2100~2450ms)'));
+});

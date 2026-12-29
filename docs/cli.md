@@ -25,7 +25,7 @@ npm run suho -- maintenance status
 | `suho info [--json]` | 앱 버전, SDK 버전, 최근 정적 분석 및 Flutter/Node 통과 테스트 수 확인 |
 | `suho doctor [--url=...] [--strict] [--json]` | Node 런타임 버전, `pubspec.yaml`·`verification.json` 버전 정합성, 스토리지 환경변수 완전성, 6개 라이브 엔드포인트 응답속도(평균·최대 ms) 통합 진단 |
 | `suho health [--url=...] [--strict] [--json]` | 앱 셸(`/`), 관리 콘솔(`/pwa-admin.html`), 점검 게이트(`/api/maintenance`), 커뮤니티 인증 게이트(`/api/community`), 기상청 프록시(`/api/weather`), TAGO 버스 프록시(`/api/bus`) 6개 엔드포인트 상태·지연시간 측정 |
-| `suho logs [--level=error\|warning\|info] [--route=/api/...] [--limit=30] [--json]` | 서버 인메모리 요청 로그, 지연 요청 건수, 평균·최대 응답시간 및 라우트별 통계 조회 |
+| `suho logs [--level=error\|warning\|info] [--route=/api/...] [--action=...] [--error=...] [--trace=...] [--slow] [--limit=30] [--json]` | 서버 인메모리 요청 로그, HTTP 상태 분포(`2xx/4xx/5xx`), `P95`·최소·평균·최대 응답시간, 주요 오류 코드 순위 및 라우트별 통계 조회 |
 | `suho maintenance [status\|on\|off\|auto] [--via=admin\|operator] [--json]` | 점검 모드 조회 또는 전환 (`admin`은 관리자 세션으로 즉시 반영, `operator`는 `VERCEL_TOKEN` 환경변수 갱신·재배포) |
 | `suho admin <overview\|status\|access\|posts\|reports\|pin\|unpin\|hide\|unhide\|resolve> [ID] [--json]` | 원격 PWA 관리자 단일 세션 통합 대시보드(`overview`), 목록 조회 및 커뮤니티 공지·숨김·신고 처리 |
 | `suho storage <status\|migrate> [--dry-run\|--apply] [--prefix=...]` | 로컬 스토리지 환경변수(`Supabase KV` / `Vercel Blob`) 설정 유무 진단 및 데이터 이관 (기본 `dry-run`) |

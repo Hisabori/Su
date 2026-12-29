@@ -35,4 +35,27 @@ void main() {
       debugPrint = previous;
     }
   });
+
+  test(
+      'DiagnosticLog provides stage, severity, guidance, and text summary without altering event keys',
+      () {
+    DiagnosticLog.record('work_submit', 'submission_failed');
+    DiagnosticLog.record('session', 'login_ok');
+    expect(DiagnosticLog.severity('submission_failed'), 'error');
+    expect(DiagnosticLog.severity('login_ok'), 'info');
+    expect(DiagnosticLog.stage('submission_failed'), '근무 결과 미확인');
+    expect(
+      DiagnosticLog.guidance('work_submit', 'submission_failed'),
+      contains('자동 재전송하지 않습니다'),
+    );
+    final summary = DiagnosticLog.exportTextSummary();
+    expect(summary, contains('[수호천사 창 진단 기록 요약]'));
+    expect(summary, contains('SUBMIT-202'));
+    expect(summary, contains('AUTH-000'));
+    expect(
+      DiagnosticLog.recent.last.keys,
+      unorderedEquals(
+          ['trace', 'area', 'code', 'at', 'error_id', 'count', 'last_at']),
+    );
+  });
 }

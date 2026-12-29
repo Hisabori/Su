@@ -2,6 +2,8 @@
 let token=null,session=null,view=null,cursor=null,busy=false,loadedRows=[],serviceLogs=[],requestSummary=null,requestLevel='';
 const $=id=>document.getElementById(id),message=text=>{$('message').textContent=text;};
 const kindLabels={password_login:'비밀번호 로그인',session_open:'앱 진입'};
+const authLabels={admin:'관리자 인증',member:'근로자 인증',public:'공개 엔드포인트',anonymous:'미인증 요청'};
+const clientLabels={web:'웹',ios:'iOS',android:'Android',desktop:'데스크톱',cli:'CLI'};
 const sourceLabels={operator:'운영자 CLI 고정',admin:'관리자 설정',environment:'환경변수 기본값'};
 function pushLog(action,level,summary,ms){
  serviceLogs.unshift({at:new Date().toISOString(),action,level,summary,ms});
@@ -62,12 +64,23 @@ function matchesFilter(row,q){
 function renderRouteSummary(){
  const box=$('route-summary');
  box.replaceChildren();
- const routes=view==='requests'&&requestSummary&&requestSummary.by_route?Object.entries(requestSummary.by_route):[];
- box.hidden=!routes.length;
+ if(view!=='requests'||!requestSummary){box.hidden=true;return;}
+ const sb=requestSummary.status_buckets;
+ if(sb){
+  text(box,'span',`2xx ${sb.ok_2xx??0} · 4xx ${sb.client_4xx??0} · 5xx ${sb.server_5xx??0}${sb.network_err?` · 연결실패 ${sb.network_err}`:''}`,'pill');
+ }
+ if(requestSummary.p95_duration_ms!=null){
+  text(box,'span',`P95 ${requestSummary.p95_duration_ms}ms`,'pill');
+ }
+ for(const err of (requestSummary.top_errors||[])){
+  text(box,'span',`${err.code} ${err.count}건`,'pill');
+ }
+ const routes=requestSummary.by_route?Object.entries(requestSummary.by_route):[];
  for(const [rt,st] of routes){
-  const label=`${rt} ${st.count}건${st.errors>0?` (오류 ${st.errors})`:''}${st.avg_duration_ms!=null?` · ${st.avg_duration_ms}ms`:''}`;
+  const label=`${rt} ${st.count}건${st.errors>0?` (오류 ${st.errors})`:''}${st.avg_duration_ms!=null?` · 평균 ${st.avg_duration_ms}ms`:''}${st.max_duration_ms!=null&&st.max_duration_ms>(st.avg_duration_ms||0)?` (최대 ${st.max_duration_ms}ms)`:''}`;
   text(box,'span',label,'pill');
  }
+ box.hidden=!box.childNodes.length;
 }
 function syncLevelButtons(){
  document.querySelectorAll('[data-req-level]').forEach(btn=>{
@@ -120,10 +133,35 @@ function renderItems(){
    if(row.status!=null)text(badges,'span',`HTTP ${row.status}`,'pill');
    if(row.slow)text(badges,'span','지연','pill');
    if(row.count>1)text(badges,'span',`${row.count}회`,'pill');
+   if(row.auth_mode)text(badges,'span',authLabels[row.auth_mode]||row.auth_mode,'pill');
+   if(row.client)text(badges,'span',clientLabels[row.client]||row.client,'pill');
    if(row.error_code)text(badges,'span',row.error_code,'pill');
    text(card,'strong',[row.route,row.action].filter(Boolean).join(' · ')||'서버 요청');
-   const timing=row.duration_ms!=null?(row.max_duration_ms!=null&&row.max_duration_ms>row.duration_ms?`${row.duration_ms}ms (최대 ${row.max_duration_ms}ms)`:`${row.duration_ms}ms`):null;
-   text(card,'p',[row.at,timing,row.trace?`trace ${row.trace.slice(0,8)}`:null].filter(Boolean).join(' · '),'detail');
+   const timingParts=[];
+   if(row.duration_ms!=null){
+    if(row.count>1&&row.min_duration_ms!=null&&row.max_duration_ms!=null){
+     timingParts.push(`최근 ${row.duration_ms}ms (최소 ${row.min_duration_ms}ms · 평균 ${row.avg_duration_ms??row.duration_ms}ms · 최대 ${row.max_duration_ms}ms)`);
+    }else if(row.max_duration_ms!=null&&row.max_duration_ms>row.duration_ms){
+     timingParts.push(`${row.duration_ms}ms (최대 ${row.max_duration_ms}ms)`);
+    }else{
+     timingParts.push(`${row.duration_ms}ms`);
+    }
+   }
+   const windowText=row.count>1&&row.first_at&&row.first_at!==row.at?`${row.first_at} ~ ${row.at}`:row.at;
+   text(card,'p',[windowText,...timingParts,row.trace?`trace ${row.trace.slice(0,8)}`:null].filter(Boolean).join(' · '),'detail');
+   const details=document.createElement('details');
+   text(details,'summary','상세 메타데이터 보기','detail');
+   const detailLines=[
+    `경로/액션: ${row.method||'POST'} ${row.route||'-'}${row.action?` (${row.action})`:''}`,
+    `상태/등급: HTTP ${row.status??'연결 실패'} · ${row.level}${row.slow?' (지연 요청)':''}`,
+    `발생 시각: ${row.first_at&&row.first_at!==row.at?`최초 ${row.first_at} → 최근 ${row.at} (${row.count}회 병합)`:`${row.at} (1회)`}`,
+    `지연 분석: 최근 ${row.duration_ms??'-'}ms · 최소 ${row.min_duration_ms??'-'}ms · 평균 ${row.avg_duration_ms??'-'}ms · 최대 ${row.max_duration_ms??'-'}ms`,
+    `인증/클라이언트: ${authLabels[row.auth_mode]||'미상'} · ${clientLabels[row.client]||'미상'}`,
+    ...(row.error_code?[`오류 코드: ${row.error_code}`]:[]),
+    ...(row.trace?[`추적 ID: ${row.trace}`]:[]),
+   ];
+   text(details,'p',detailLines.join('\n'),'detail');
+   card.append(details);
   }
   if(view==='logs'){
    const badges=document.createElement('div');card.append(badges);
@@ -159,7 +197,8 @@ async function load(append=false){
   $('more').hidden=true;
   return;
  }
- const payload={...(append&&cursor?{cursor}:{}),...(view==='requests'&&requestLevel?{level:requestLevel}:{})};
+ const reqFilter=view==='requests'?(requestLevel==='slow'?{slowOnly:true}:requestLevel?{level:requestLevel}:{}):{};
+ const payload={...(append&&cursor?{cursor}:{}),...reqFilter};
  const data=await request('pwa_admin_'+view,payload);
  requestSummary=view==='requests'?(data.summary??null):null;
  const incoming=data.records??data.posts??data.reports??[];

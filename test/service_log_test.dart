@@ -298,4 +298,79 @@ void main() {
     expect(ServiceLog.entries.length, 2);
     expect(ServiceLog.entries.every((e) => e.level != 'info'), isTrue);
   });
+
+  testWidgets(
+      'ServiceLog tracks structured HTTP stats, cause/guidance detail, and opens detail sheet in ServiceLogScreen',
+      (tester) async {
+    final store = MemoryStore();
+    ServiceLog.configureStore(store);
+
+    ServiceLog.recordRequest(
+      method: 'GET',
+      target: 'weather/kma',
+      statusCode: 200,
+      durationMs: 100,
+    );
+    ServiceLog.recordRequest(
+      method: 'GET',
+      target: 'weather/kma',
+      statusCode: 200,
+      durationMs: 300,
+    );
+    ServiceLog.recordRequest(
+      method: 'GET',
+      target: 'bus/stops',
+      statusCode: 503,
+      durationMs: 450,
+      outcome: 'BUS-KEY-UNREGISTERED',
+    );
+
+    final wx =
+        ServiceLog.entries.firstWhere((e) => e.code == 'REQ-GET-WEATHER-KMA');
+    expect(wx.count, 2);
+    expect(wx.minDurationMs, 100);
+    expect(wx.avgDurationMs, 200);
+    expect(wx.maxDurationMs, 300);
+    expect(wx.method, 'GET');
+    expect(wx.target, 'weather/kma');
+    expect(wx.statusCode, 200);
+
+    final busEntry =
+        ServiceLog.entries.firstWhere((e) => e.code == 'REQ-GET-BUS-STOPS');
+    final desc = ServiceLog.describeEntry(busEntry);
+    expect(desc.cause, contains('TAGO'));
+    expect(
+      ServiceLog.formatEntryDetail(busEntry),
+      contains('권장 조치:'),
+    );
+
+    final summary = ServiceLog.computeSummary();
+    final reqSummary = summary['request_summary'] as Map<String, dynamic>;
+    final buckets = reqSummary['status_buckets'] as Map<String, int>;
+    expect(buckets['ok_2xx'], 2);
+    expect(buckets['server_5xx'], 1);
+    expect(reqSummary['p95_duration_ms'], 450);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ServiceLogScreen(store: store),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('상세 통계 · 대상별 분석 보기'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('HTTP 상태 분포: 2xx 2건'), findsOneWidget);
+    expect(find.text('weather/kma'), findsOneWidget);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('BUS-KEY-UNREGISTERED'));
+    await tester.pumpAndSettle();
+    expect(find.text('로그 상세 분석'), findsOneWidget);
+    expect(find.textContaining('TAGO'), findsWidgets);
+    await tester.tap(find.byTooltip('상세 닫기'));
+    await tester.pumpAndSettle();
+    expect(find.text('로그 상세 분석'), findsNothing);
+  });
 }

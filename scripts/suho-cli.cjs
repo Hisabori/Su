@@ -337,8 +337,8 @@ function helpText() {
   '  health [--url=<주소>] [--strict] [--json]',
   '      앱 셸·관리 콘솔·점검 게이트·커뮤니티·날씨·버스 6개 엔드포인트 상태 및 응답시간 점검',
   '',
-  '  logs [--level=error|warning|info] [--route=/api/...] [--limit=50] [--json]',
-  '      서버 런타임 요청 로그(상태코드·지연시간·오류코드·라우트별 통계) 조회',
+  '  logs [--level=error|warning|info] [--route=/api/...] [--action=...] [--error=...] [--trace=...] [--slow] [--limit=50] [--json]',
+  '      서버 런타임 요청 로그(상태분포·P95 지연시간·오류코드 순위·라우트별 상세 통계) 조회',
   '',
   '  maintenance [status|on|off|auto] [--via=admin|operator] [--json]',
   '      점검 모드 상태 확인 또는 전환 (기본 status; admin은 즉시 반영, operator는 Vercel 재배포)',
@@ -512,6 +512,10 @@ async function runCli(argv, deps = {}) {
    throw new CliError('--level 값은 info, warning, error 중 하나여야 합니다.');
   }
   const route = typeof flags.route === 'string' ? flags.route : undefined;
+  const filterAction = typeof flags.action === 'string' ? flags.action : undefined;
+  const errorCode = typeof flags.error === 'string' ? flags.error : undefined;
+  const filterTrace = typeof flags.trace === 'string' ? flags.trace : undefined;
+  const slowOnly = flags.slow === true;
 
   const data = await withAdminSession(
    { baseUrl, fetcher, env, promptPassword },
@@ -520,20 +524,37 @@ async function runCli(argv, deps = {}) {
      limit,
      ...(level ? { level } : {}),
      ...(route ? { route } : {}),
+     ...(filterAction ? { filterAction } : {}),
+     ...(errorCode ? { errorCode } : {}),
+     ...(filterTrace ? { filterTrace } : {}),
+     ...(slowOnly ? { slowOnly: true } : {}),
     })
   );
 
   printOutput(data, { json: asJson, stdout }, d => {
    const s = d.summary || {};
+   const sb = s.status_buckets;
    const lines = [
     `[서버 요청 로그] 누적 ${s.total ?? 0}건 (버퍼 ${s.buffered ?? 0}건 · 오류 ${s.errors ?? 0}건 · 주의 ${s.warnings ?? 0}건 · 지연 ${s.slow_requests ?? 0}건)`,
-    `응답시간: 평균 ${s.avg_duration_ms ?? '-'}ms · 최대 ${s.max_duration_ms ?? '-'}ms`,
+    `응답시간: 최소 ${s.min_duration_ms ?? '-'}ms · 평균 ${s.avg_duration_ms ?? '-'}ms · P95 ${s.p95_duration_ms ?? '-'}ms · 최대 ${s.max_duration_ms ?? '-'}ms`,
    ];
+   if (sb) {
+    lines.push(
+     `HTTP 분포: 2xx ${sb.ok_2xx ?? 0}건 · 3xx ${sb.redirect_3xx ?? 0}건 · 4xx ${sb.client_4xx ?? 0}건 · 5xx ${sb.server_5xx ?? 0}건 · 연결실패 ${sb.network_err ?? 0}건`
+    );
+   }
+   if (Array.isArray(s.top_errors) && s.top_errors.length) {
+    lines.push(
+     `주요 오류 코드: ${s.top_errors.map(e => `${e.code}(${e.count}건)`).join(', ')}`
+    );
+   }
    if (s.by_route && Object.keys(s.by_route).length) {
     lines.push('라우트별 요약:');
     for (const [rt, st] of Object.entries(s.by_route)) {
+     const maxTail = st.max_duration_ms != null ? `, 최대 ${st.max_duration_ms}ms` : '';
+     const slowTail = st.slow > 0 ? `, 지연 ${st.slow}건` : '';
      lines.push(
-      `  ${rt}: ${st.count}건 (오류 ${st.errors}건, 평균 ${st.avg_duration_ms ?? '-'}ms)`
+      `  ${rt}: ${st.count}건 (오류 ${st.errors}건${slowTail}, 평균 ${st.avg_duration_ms ?? '-'}ms${maxTail})`
      );
     }
    }
@@ -546,9 +567,17 @@ async function runCli(argv, deps = {}) {
      const tag = row.level === 'error' ? '오류' : row.level === 'warning' ? '주의' : '정상';
      const target = [row.route, row.action].filter(Boolean).join(' · ');
      const count = row.count > 1 ? ` x${row.count}회` : '';
-     const timing = row.duration_ms != null ? ` ${row.duration_ms}ms` : '';
+     const timing =
+      row.duration_ms != null
+       ? row.count > 1 && row.min_duration_ms != null && row.max_duration_ms != null
+        ? ` ${row.duration_ms}ms(${row.min_duration_ms}~${row.max_duration_ms}ms)`
+        : ` ${row.duration_ms}ms`
+       : '';
+     const meta = [row.auth_mode, row.client].filter(Boolean).join('/');
+     const metaTag = meta ? ` (${meta})` : '';
      const err = row.error_code ? ` [${row.error_code}]` : '';
-     lines.push(`[${row.at}] [${tag}] ${row.method} ${target} → HTTP ${row.status ?? '-'}${timing}${count}${err}`);
+     const tr = row.trace ? ` trace=${row.trace.slice(0, 8)}` : '';
+     lines.push(`[${row.at}] [${tag}] ${row.method} ${target} → HTTP ${row.status ?? '-'}${timing}${count}${metaTag}${err}${tr}`);
     }
    }
    return lines.join('\n');
