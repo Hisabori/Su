@@ -6,7 +6,7 @@ import '../theme/app_style.dart';
 import '../theme/glass_surface.dart';
 import 'ios_question_panel.dart';
 
-class QuestionPanel extends StatelessWidget {
+class QuestionPanel extends StatefulWidget {
   const QuestionPanel(
       {super.key,
       required this.prompt,
@@ -20,10 +20,12 @@ class QuestionPanel extends StatelessWidget {
       required this.onNo,
       required this.onSettings,
       required this.onDevice,
+      this.stepName,
       this.media,
       this.mediaStatus,
       this.speechUnavailable = false});
   final String prompt;
+  final String? stepName;
   final Widget? media;
   final String? mediaStatus;
   final bool speechUnavailable;
@@ -31,6 +33,15 @@ class QuestionPanel extends StatelessWidget {
   final bool speaking, listening;
   final VoidCallback onReplay, onSpeech, onSettings, onDevice;
   final VoidCallback? onYes, onNo;
+
+  @override
+  State<QuestionPanel> createState() => _QuestionPanelState();
+}
+
+class _QuestionPanelState extends State<QuestionPanel> {
+  bool largePrompt = false;
+
+  void toggleLargePrompt() => setState(() => largePrompt = !largePrompt);
 
   Widget roundButton(
       BuildContext context, String asset, String label, VoidCallback action) {
@@ -76,9 +87,30 @@ class QuestionPanel extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => AppStyle.isIos(context)
-      ? IosQuestionPanel(question: this)
-      : LayoutBuilder(builder: (context, bounds) {
+  Widget build(BuildContext context) {
+    final prompt = widget.prompt;
+    final stepName = widget.stepName?.trim();
+    final media = widget.media;
+    final mediaStatus = widget.mediaStatus;
+    final speechUnavailable = widget.speechUnavailable;
+    final current = widget.current;
+    final total = widget.total;
+    final speaking = widget.speaking;
+    final listening = widget.listening;
+    final onReplay = widget.onReplay;
+    final onSpeech = widget.onSpeech;
+    final onSettings = widget.onSettings;
+    final onDevice = widget.onDevice;
+    final onYes = widget.onYes;
+    final onNo = widget.onNo;
+
+    return AppStyle.isIos(context)
+        ? IosQuestionPanel(
+            question: widget,
+            largePrompt: largePrompt,
+            onToggleLargePrompt: toggleLargePrompt,
+          )
+        : LayoutBuilder(builder: (context, bounds) {
           final width = math.min(bounds.maxWidth, 560.0);
           final scale = (width / 414).clamp(.75, 1.25);
           final textScale = MediaQuery.textScalerOf(context);
@@ -147,6 +179,16 @@ class QuestionPanel extends StatelessWidget {
                                       'assets/images/Icon_set.png',
                                       '설정',
                                       onSettings),
+                                  IconButton(
+                                      tooltip: largePrompt
+                                          ? '기본 글자 크기'
+                                          : '질문 크게 보기',
+                                      onPressed: toggleLargePrompt,
+                                      icon: AppSymbol(
+                                          Icons.text_fields,
+                                          color: largePrompt
+                                              ? AppStyle.blueOf(context)
+                                              : AppStyle.inkOf(context))),
                                   roundButton(
                                       context,
                                       'assets/images/icon_device.png',
@@ -172,6 +214,13 @@ class QuestionPanel extends StatelessWidget {
                                       spacing: 16,
                                       runSpacing: 4,
                                       children: [
+                                        if (stepName != null &&
+                                            stepName.isNotEmpty)
+                                          Text(stepName,
+                                              style: textStyle.copyWith(
+                                                  fontSize: 14 * scale,
+                                                  color: AppStyle.blueOf(
+                                                      context))),
                                         Text('질문 $current / $total',
                                             style: textStyle.copyWith(
                                                 fontSize: 16 * scale)),
@@ -221,15 +270,23 @@ class QuestionPanel extends StatelessWidget {
                                                     child: Text(prompt,
                                                         textAlign:
                                                             TextAlign.center,
-                                                        style: textStyle)))
+                                                        style: largePrompt
+                                                            ? textStyle.copyWith(
+                                                                fontSize:
+                                                                    26 * scale,
+                                                                height: 1.35)
+                                                            : textStyle)))
                                             : SingleChildScrollView(
                                                 child: Column(children: [
-                                                media!,
+                                                media,
                                                 SizedBox(height: 14 * scale),
                                                 Text(prompt,
                                                     textAlign: TextAlign.center,
                                                     style: textStyle.copyWith(
-                                                        fontSize: 18 * scale)),
+                                                        fontSize: (largePrompt
+                                                                ? 22
+                                                                : 18) *
+                                                            scale)),
                                               ]))),
                                     SizedBox(height: 24 * scale),
                                     SizedBox(
@@ -350,4 +407,5 @@ class QuestionPanel extends StatelessWidget {
                             SizedBox(height: 28 * scale),
                           ])))));
         });
+  }
 }

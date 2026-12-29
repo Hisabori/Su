@@ -6,11 +6,20 @@ import '../theme/glass_surface.dart';
 import 'question_panel.dart';
 
 class IosQuestionPanel extends StatelessWidget {
-  const IosQuestionPanel({super.key, required this.question});
+  const IosQuestionPanel({
+    super.key,
+    required this.question,
+    this.largePrompt = false,
+    this.onToggleLargePrompt,
+  });
   final QuestionPanel question;
+  final bool largePrompt;
+  final VoidCallback? onToggleLargePrompt;
+
   @override
   Widget build(BuildContext context) {
     final q = question;
+    final stepName = q.stepName?.trim();
     return SafeArea(
         child: Align(
             alignment: Alignment.topCenter,
@@ -27,6 +36,17 @@ class IosQuestionPanel extends StatelessWidget {
                                     style: Theme.of(context)
                                         .textTheme
                                         .titleLarge)),
+                            if (onToggleLargePrompt != null)
+                              IconButton(
+                                  tooltip: largePrompt
+                                      ? '기본 글자 크기'
+                                      : '질문 크게 보기',
+                                  onPressed: onToggleLargePrompt,
+                                  icon: AppSymbol(
+                                      Icons.text_fields,
+                                      color: largePrompt
+                                          ? AppStyle.blueOf(context)
+                                          : null)),
                             IconButton(
                                 tooltip: '기기 상태',
                                 onPressed: q.onDevice,
@@ -54,6 +74,9 @@ class IosQuestionPanel extends StatelessWidget {
                                               label:
                                                   '질문 ${q.current} / ${q.total}',
                                               emphasized: true),
+                                          if (stepName != null &&
+                                              stepName.isNotEmpty)
+                                            IosStatusPill(label: stepName),
                                           Text(
                                               '${q.total > q.current ? q.total - q.current : 0}개 남음',
                                               style: TextStyle(
@@ -84,10 +107,13 @@ class IosQuestionPanel extends StatelessWidget {
                                         header: true,
                                         child: Text(q.prompt,
                                             style: TextStyle(
-                                                fontSize:
-                                                    q.media == null ? 26 : 20,
+                                                fontSize: q.media == null
+                                                    ? (largePrompt ? 32 : 26)
+                                                    : (largePrompt ? 24 : 20),
                                                 height: 1.5,
-                                                fontWeight: FontWeight.w600,
+                                                fontWeight: largePrompt
+                                                    ? FontWeight.w700
+                                                    : FontWeight.w600,
                                                 color:
                                                     AppStyle.inkOf(context)))),
                                     const SizedBox(height: 24),

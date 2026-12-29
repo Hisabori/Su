@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart'
     show showCupertinoDialog, CupertinoAlertDialog, CupertinoDialogAction;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../models/work_hours.dart';
 import '../models/work_info.dart';
@@ -679,6 +680,14 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
       restUntil == null &&
       (stepSchedule == null || !DateTime.now().isBefore(stepSchedule!));
 
+  Future<void> copyCompletedSummary() async {
+    final record = pendingRecord;
+    if (record == null) return;
+    await Clipboard.setData(
+        ClipboardData(text: ResultLogScreen.formatRecordSummary(record)));
+    notice('오늘의 근무 요약을 클립보드에 복사했습니다.');
+  }
+
   Widget content() {
     if (loading) {
       if (AppStyle.isBeta(context)) {
@@ -722,6 +731,8 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
         onCommunity: checkingOut ? null : showCommunity,
         onWeather: showWeather,
         onSettings: showSettings,
+        onCopySummary:
+            complete && pendingRecord != null ? copyCompletedSummary : null,
         onHistory: () => Navigator.push(
             context,
             MaterialPageRoute<void>(
@@ -824,6 +835,7 @@ class _WorkScreenState extends State<WorkScreen> with WidgetsBindingObserver {
           1;
       return QuestionPanel(
           prompt: prompt,
+          stepName: step.name,
           current: current,
           total: total,
           speaking: speaking,

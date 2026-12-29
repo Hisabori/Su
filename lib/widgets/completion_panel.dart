@@ -25,6 +25,7 @@ class CompletionPanel extends StatelessWidget {
       this.onCommunity,
       this.onWeather,
       this.onSettings,
+      this.onCopySummary,
       this.scheduled = false,
       this.serverHours = false,
       this.recordedHours = false,
@@ -38,7 +39,11 @@ class CompletionPanel extends StatelessWidget {
   final DateTime? start, end, activityStart, activityEnd;
   final VoidCallback onHistory;
   final VoidCallback? onRefreshHours;
-  final VoidCallback? onDevice, onCommunity, onWeather, onSettings;
+  final VoidCallback? onDevice,
+      onCommunity,
+      onWeather,
+      onSettings,
+      onCopySummary;
   final String checkoutLabel;
   final VoidCallback? onCheckout;
 
@@ -115,6 +120,12 @@ class CompletionPanel extends StatelessWidget {
                                                 onPressed: onCommunity,
                                                 icon: AppIcon(
                                                     AppIconKind.community)),
+                                          if (onCopySummary != null)
+                                            IconButton(
+                                                tooltip: '요약 복사',
+                                                onPressed: onCopySummary,
+                                                icon: const AppSymbol(
+                                                    Icons.copy_all_outlined)),
                                           Spacer(),
                                           SizedBox(
                                               width: 50 * scale,
@@ -440,6 +451,12 @@ class CompletionPanel extends StatelessWidget {
                                     icon: const AppSymbol(
                                         Icons.chat_bubble_outline),
                                     label: const Text('커뮤니티')),
+                              if (onCopySummary != null)
+                                AppButton.plainIcon(
+                                    onPressed: onCopySummary,
+                                    icon: const AppSymbol(
+                                        Icons.copy_all_outlined),
+                                    label: const Text('요약 복사')),
                             ]),
                       ])))));
 }

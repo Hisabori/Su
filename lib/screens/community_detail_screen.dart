@@ -4,36 +4,86 @@ import '../widgets/loading_skeleton.dart';
 import '../widgets/app_icon.dart';
 import '../theme/glass_surface.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../services/api_service.dart';
+import '../services/community_bookmark_service.dart';
 import '../services/community_service.dart';
 import '../utils/community_utils.dart';
 import 'community_screen.dart';
 
 class CommunityDetailScreen extends StatefulWidget {
-  const CommunityDetailScreen(
-      {super.key, required this.service, required this.id});
+  const CommunityDetailScreen({
+    super.key,
+    required this.service,
+    required this.id,
+    this.bookmarks,
+  });
   final CommunityService service;
   final String id;
+  final CommunityBookmarkService? bookmarks;
   @override
   State<CommunityDetailScreen> createState() => _CommunityDetailScreenState();
 }
 
 class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
+  late final bookmarks = widget.bookmarks ?? CommunityBookmarkService();
   Map<String, dynamic>? post;
   List<Map<String, dynamic>> comments = [];
   final text = TextEditingController();
   final _photoCache = CommunityPhotoBytesCache();
   String? cursor, error, commentId;
+  int? bookmarkUser;
   bool loading = true,
       busy = false,
       liked = false,
+      bookmarked = false,
       admin = false,
       likesMore = false;
   int likes = 0;
   @override
   void initState() {
     super.initState();
+    loadBookmarkState();
     load();
+  }
+
+  Future<void> loadBookmarkState() async {
+    int? user;
+    try {
+      user = await widget.service.tokens.userId();
+    } catch (_) {}
+    final saved = await bookmarks.load(user);
+    if (mounted) {
+      setState(() {
+        bookmarkUser = user;
+        bookmarked = saved.contains(widget.id);
+      });
+    }
+  }
+
+  Future<void> toggleBookmark() async {
+    final saved = await bookmarks.toggle(bookmarkUser, widget.id);
+    if (!mounted) return;
+    final active = saved.contains(widget.id);
+    setState(() => bookmarked = active);
+    AppNotice.of(context).showSnackBar(
+      SnackBar(
+          content: Text(active ? '관심 글로 저장했습니다.' : '저장한 글에서 해제했습니다.')),
+    );
+  }
+
+  Future<void> copyPostBody() async {
+    if (post == null) return;
+    final title = '${post!['title'] ?? ''}'.trim();
+    final author = '${post!['author'] ?? ''}'.trim();
+    final body = '${post!['body'] ?? ''}'.trim();
+    final content = '[수호천사 커뮤니티] $title\n작성자: $author\n\n$body';
+    await Clipboard.setData(ClipboardData(text: content));
+    if (mounted) {
+      AppNotice.of(context).showSnackBar(
+        const SnackBar(content: Text('게시글 내용을 클립보드에 복사했습니다.')),
+      );
+    }
   }
 
   @override
@@ -223,6 +273,12 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
   Widget build(BuildContext context) => Scaffold(
       appBar: AppNavigationBar(title: const Text('이야기'), actions: [
         IconButton(
+            tooltip: bookmarked ? '저장 취소' : '관심 글 저장',
+            onPressed: toggleBookmark,
+            icon: AppSymbol(
+                bookmarked ? Icons.bookmark : Icons.bookmark_border,
+                color: bookmarked ? AppStyle.blueOf(context) : null)),
+        IconButton(
             tooltip: '이야기 새로고침',
             onPressed: loading || busy ? null : load,
             icon: const AppSymbol(Icons.refresh))
@@ -274,6 +330,10 @@ class _CommunityDetailScreenState extends State<CommunityDetailScreen> {
                             liked ? Icons.favorite : Icons.favorite_border),
                         label: Text(
                             '${liked ? '좋아요 취소' : '좋아요'} $likes${likesMore ? '+' : ''}')),
+                    AppButton.plainIcon(
+                        onPressed: copyPostBody,
+                        icon: const AppSymbol(Icons.copy_all_outlined, size: 18),
+                        label: const Text('본문 복사')),
                     AppButton.plain(
                         onPressed: busy ? null : report,
                         child: const Text('신고하기')),

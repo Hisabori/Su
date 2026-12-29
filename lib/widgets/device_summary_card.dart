@@ -37,9 +37,12 @@ class DeviceSummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rate = summary.rateLabel;
+    final eta = summary.etaTo80Label;
     final emptiedAt = summary.lastEmptiedAt;
-    final hasInsights =
-        summary.highLoadAlert || rate != null || emptiedAt != null;
+    final hasInsights = summary.highLoadAlert ||
+        rate != null ||
+        eta != null ||
+        emptiedAt != null;
 
     return GlassCard(
         semanticContainer: false,
@@ -64,6 +67,7 @@ class DeviceSummaryCard extends StatelessWidget {
                       if (summary.highLoadAlert)
                         _badge(context, '고적재 주의 (80% 이상)', alert: true),
                       if (rate != null) _badge(context, '적재 추세 · $rate'),
+                      if (eta != null) _badge(context, eta),
                       if (emptiedAt != null)
                         _badge(context,
                             '수거 감지 ${summary.emptiedCount}회 · 최근 ${_stamp(emptiedAt)}'),

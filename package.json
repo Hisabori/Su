@@ -3,6 +3,13 @@
   "private": true,
   "version": "1.7.0",
   "engines": {"node": ">=22"},
+  "bin": {"suho": "./scripts/suho-cli.cjs"},
   "dependencies": {"@vercel/blob": "2.8.2"},
-  "scripts": {"test": "node --test test-js/*.test.cjs"}
+  "scripts": {
+    "test": "node --test test-js/*.test.cjs",
+    "suho": "node scripts/suho-cli.cjs",
+    "health": "node scripts/suho-cli.cjs health",
+    "maintenance": "node scripts/suho-cli.cjs maintenance",
+    "migrate:storage": "node scripts/suho-cli.cjs storage migrate"
+  }
 }

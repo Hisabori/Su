@@ -9,6 +9,7 @@ import '../widgets/app_icon.dart';
 import '../theme/glass_surface.dart';
 import '../theme/app_style.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show ValueListenable;
 import '../services/device_history_service.dart';
 import '../widgets/device_history_chart.dart';
@@ -119,6 +120,20 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
     return '${t.month}월 ${t.day}일 ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   }
 
+  Future<void> copySummary(
+      List<DeviceReading> visibleReadings, String deviceName) async {
+    final report = DevicePeriodSummary(visibleReadings).formatTextReport(
+      deviceName: deviceName,
+      week: week,
+    );
+    await Clipboard.setData(ClipboardData(text: report));
+    if (mounted) {
+      AppNotice.of(context).showSnackBar(
+        const SnackBar(content: Text('수거기 현황 요약을 클립보드에 복사했습니다.')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
@@ -126,6 +141,12 @@ class _DeviceHistoryScreenState extends State<DeviceHistoryScreen> {
     final latest = records.isEmpty ? null : records.last;
     return Scaffold(
         appBar: AppNavigationBar(title: Text('수거기 적재율 기록'), actions: [
+          IconButton(
+              tooltip: '수거기 요약 복사',
+              onPressed: loading
+                  ? null
+                  : () => copySummary(visible, latest?.name ?? '배정된 기기'),
+              icon: const AppSymbol(Icons.copy_all_outlined)),
           IconButton(
               tooltip: '지금 기기 조회',
               onPressed: refreshing || widget.monitor.fetching ? null : refresh,

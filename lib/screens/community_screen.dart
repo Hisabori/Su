@@ -7,6 +7,7 @@ import '../theme/app_style.dart';
 import '../theme/glass_surface.dart';
 import 'package:flutter/material.dart';
 import 'dart:async';
+import '../services/community_bookmark_service.dart';
 import '../services/community_draft_service.dart';
 import '../utils/community_utils.dart';
 import '../services/community_photo.dart';
@@ -15,19 +16,27 @@ import '../services/api_service.dart';
 import '../services/community_service.dart';
 
 class CommunityScreen extends StatefulWidget {
-  const CommunityScreen({super.key});
+  const CommunityScreen({super.key, this.service, this.bookmarks});
+  final CommunityService? service;
+  final CommunityBookmarkService? bookmarks;
   @override
   State<CommunityScreen> createState() => _CommunityScreenState();
 }
 
 class _CommunityScreenState extends State<CommunityScreen> {
-  final service = CommunityService();
+  late final service = widget.service ?? CommunityService();
+  late final bookmarks = widget.bookmarks ?? CommunityBookmarkService();
   List<Map<String, dynamic>> posts = [];
+  Set<String> bookmarkedIds = {};
+  int? bookmarkUser;
   String? error, cursor, me;
   bool loading = true, deleting = false, onlyMine = false, isAdmin = false;
   String query = '';
   CommunitySort sort = CommunitySort.newest;
-  bool onlyNotices = false, onlyPhotos = false, compactPosts = false;
+  bool onlyNotices = false,
+      onlyPhotos = false,
+      onlyBookmarked = false,
+      compactPosts = false;
   final search = TextEditingController();
   int loadGeneration = 0;
   List<Map<String, dynamic>> get visiblePosts => sortCommunityPosts(
@@ -35,6 +44,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
           (!onlyMine || p['mine'] == true) &&
           (!onlyNotices || p['pinned'] == true) &&
           (!onlyPhotos || p['hasImage'] == true) &&
+          (!onlyBookmarked || bookmarkedIds.contains('${p['id']}')) &&
           [p['title'], p['body'], p['author']]
               .join(' ')
               .toLowerCase()
@@ -43,13 +53,35 @@ class _CommunityScreenState extends State<CommunityScreen> {
   @override
   void initState() {
     super.initState();
+    refreshBookmarks();
     load();
+  }
+
+  Future<void> refreshBookmarks() async {
+    int? user;
+    try {
+      user = await service.tokens.userId();
+    } catch (_) {}
+    final saved = await bookmarks.load(user);
+    if (mounted) {
+      setState(() {
+        bookmarkUser = user;
+        bookmarkedIds = saved;
+      });
+    }
+  }
+
+  Future<void> toggleBookmark(Map<String, dynamic> post) async {
+    final id = post['id'];
+    if (id is! String || id.isEmpty) return;
+    final next = await bookmarks.toggle(bookmarkUser, id);
+    if (mounted) setState(() => bookmarkedIds = next);
   }
 
   @override
   void dispose() {
     search.dispose();
-    service.close();
+    if (widget.service == null) service.close();
     super.dispose();
   }
 
@@ -98,8 +130,13 @@ class _CommunityScreenState extends State<CommunityScreen> {
         context,
         MaterialPageRoute<void>(
             builder: (_) => CommunityDetailScreen(
-                service: service, id: post['id'] as String)));
-    if (mounted) load();
+                service: service,
+                bookmarks: bookmarks,
+                id: post['id'] as String)));
+    if (mounted) {
+      await refreshBookmarks();
+      load();
+    }
   }
 
   void resetFilters() {
@@ -109,6 +146,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
       onlyMine = false;
       onlyNotices = false;
       onlyPhotos = false;
+      onlyBookmarked = false;
       sort = CommunitySort.newest;
     });
   }
@@ -295,11 +333,19 @@ class _CommunityScreenState extends State<CommunityScreen> {
                               selected: onlyPhotos,
                               onSelected: (v) =>
                                   setState(() => onlyPhotos = v)),
+                          AppChoiceChip(
+                              label: Text(bookmarkedIds.isEmpty
+                                  ? '저장한 글'
+                                  : '저장한 글 ${bookmarkedIds.length}'),
+                              selected: onlyBookmarked,
+                              onSelected: (v) =>
+                                  setState(() => onlyBookmarked = v)),
                           Chip(label: Text('불러온 글 ${posts.length}개')),
                           if (query.isNotEmpty ||
                               onlyMine ||
                               onlyNotices ||
                               onlyPhotos ||
+                              onlyBookmarked ||
                               sort != CommunitySort.newest)
                             AppButton.plain(
                                 onPressed: resetFilters, child: Text('필터 초기화'))
@@ -340,7 +386,8 @@ class _CommunityScreenState extends State<CommunityScreen> {
                             (query.isNotEmpty ||
                                 onlyMine ||
                                 onlyNotices ||
-                                onlyPhotos))
+                                onlyPhotos ||
+                                onlyBookmarked))
                           Padding(
                               padding: EdgeInsets.only(bottom: 12),
                               child: Semantics(
@@ -415,6 +462,22 @@ class _CommunityScreenState extends State<CommunityScreen> {
                                                     style:
                                                         TextStyle(fontSize: 12))
                                               ])),
+                                          IconButton(
+                                              tooltip: bookmarkedIds
+                                                      .contains('${post['id']}')
+                                                  ? '저장 취소'
+                                                  : '관심 글 저장',
+                                              onPressed: () =>
+                                                  toggleBookmark(post),
+                                              icon: AppSymbol(
+                                                  bookmarkedIds.contains(
+                                                          '${post['id']}')
+                                                      ? Icons.bookmark
+                                                      : Icons.bookmark_border,
+                                                  color: bookmarkedIds.contains(
+                                                          '${post['id']}')
+                                                      ? AppStyle.blueOf(context)
+                                                      : null)),
                                           if (post['mine'] == true)
                                             IconButton(
                                                 tooltip: '내 글 삭제',
